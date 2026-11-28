@@ -265,7 +265,20 @@ const PORT = pIdx > -1 ? parseInt(argv[pIdx + 1], 10) : 8099;
 //   独立组的书级进度与 devices 是两套存储，不删就永远躺在 history.json 里当垃圾。
 //   接口：POST /api/devgroups {action:'devdel', dev}（和 create/rename/delete/assign 同端点）。
 //   ★ 这是「清记录」不是「踢下线」：设备还在播，下一次上报会重新建条目（前端 confirm 已写明）。
-const MS_VER = '1.7.58';
+// 1.7.59（2026-11-28）：**续播再兜一层：书名识别错了就用相似度找回来**
+//   网友反馈 + 14 的日志实锤：`/v1/resume dev=… q=遮田`（用户说的是「遮天」）、
+//   `q=凡人修仙转`（说的是「凡人修仙传」）。设备拿着 ASR 认错的名字来查续播，
+//   原来只有「双向包含」一种匹配（遮天/遮田 互不包含）⇒ 一条记录都命不中 ⇒
+//   设备那边当成「这本书没听过」⇒ 老老实实从第 1 集开始播。用户体感就是
+//   「明明有记录，还是从第一集开始」——记录本身没坏，是找记录的名字错了。
+//   修法：精确层没命中时再跑一层书名相似度（bookSim = 包含 / 双字组 Dice /
+//   归一化编辑距离，两个字的名字要求首字相同 + 等长），≥0.62 认。
+//   命中后响应带 {fuzzy:true, score, from}，**book 用记录里的真书名** ——
+//   设备拿它去搜书/起播，记录才对得上（拿错名字搜只会搜到别的书）。
+//   认不准就不猜：两个候选分数贴近（<0.06）且不是同一本 ⇒ 放弃，
+//   宁可从第 1 集开始，也不要把人续播到**另一本书**上去（那比丢进度更糟）。
+//   关掉这层：`/v1/resume?…&fuzzy=0`。测试：`_tests/book-fuzzy.js`。
+const MS_VER = '1.7.59';
 
 // 1.7.39（2026-11-18）：**修「播放记录在几集之间来回跳」**
 //   现象：R1 在听「遮天 第4集」，播放记录却每 14 秒来回刷「第1集」和「第4集」两条，
@@ -2603,44 +2616,164 @@ function histDevTouch(devId, devName, rec) {
   return e;
 }
 
+/* ★ v1.7.59：书名「归一化 + 相似度」——续播兜底的最后一层。
+   现场（14 的日志实锤）：用户说「遮天」，ASR 给成「遮田」；「凡人修仙传」→「凡人修仙转」。
+   设备拿这个错名字问 /v1/resume，精确/包含匹配全落空 ⇒ 设备当「这本书没听过」⇒
+   从第 1 集开始播。用户体感就是「明明有记录，还是从第一集开始」。
+   ⇒ 精确层没命中时再跑一次相似度：命中就回 {fuzzy:1, score}，**book 用记录里的真书名**
+   （设备拿它去搜书/起播，记录才对得上；拿错名字去搜只会搜到别的书或搜不到）。 */
+function bookNorm(s) {
+  return String(s || '').toLowerCase()
+    .replace(/[\s\u3000]+/g, '')
+    .replace(/[（）()\[\]【】《》<>「」『』{}]/g, '')
+    .replace(/[,，.。、!！?？:：;；'"“”‘’·\-—_~`+*/\\|@#$%^&]+/g, '');
+}
+
+/** 双字组 Dice 系数：中文短句最稳的一档（「凡人修仙转」vs「凡人修仙传」=0.75）。 */
+function diceBigram(a, b) {
+  if (!a || !b || a.length < 2 || b.length < 2) return 0;
+  const grab = s => {
+    const m = new Map();
+    for (let i = 0; i + 1 < s.length; i++) {
+      const k = s.slice(i, i + 2);
+      m.set(k, (m.get(k) || 0) + 1);
+    }
+    return m;
+  };
+  const A = grab(a), B = grab(b);
+  let inter = 0, tot = 0;
+  for (const [k, v] of A) { tot += v; if (B.has(k)) inter += Math.min(v, B.get(k)); }
+  for (const [, v] of B) tot += v;
+  return tot ? (2 * inter / tot) : 0;
+}
+
+/** 归一化编辑相似度 1 - lev/较长长度（对单字差错敏感，「遮田」vs「遮天」=0.5）。 */
+function editSim(a, b) {
+  if (!a || !b) return 0;
+  const n = a.length, m = b.length;
+  let prev = new Array(m + 1), cur = new Array(m + 1);
+  for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= m; j++) {
+      const c = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c);
+    }
+    const t = prev; prev = cur; cur = t;
+  }
+  return 1 - prev[m] / Math.max(n, m);
+}
+
+/** 拼音同音度（不看声调）：完全同音 ⇒ 0.95，否则按全拼 LCS 打折。
+    ASR 的错别字九成是同音字（遮天→遮田、凡人修仙传→凡人修仙转、仙逆→写你），
+    所以拼音比字形更该拿来当主证据。复用 v1.7.30 的 pinyin.js（含 4 万字表）。 */
+function pySim(a, b) {
+  try {
+    const pa = pinyin.letters(pinyin.toPinyin(a));
+    const pb = pinyin.letters(pinyin.toPinyin(b));
+    if (!pa || !pb) return 0;
+    if (pa === pb && pa.length >= 4) return 0.95;
+    return pinyin.seqRatio(pa, pb) * 0.95;
+  } catch { return 0; }
+}
+
+/** 两个书名的相似度 0~1。1=同一串；≥0.68 认为「大概率是同一本」。 */
+function bookSim(a0, b0) {
+  const a = bookNorm(a0), b = bookNorm(b0);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const short = a.length <= b.length ? a : b;
+  const long = a.length <= b.length ? b : a;
+  /* 短的被长的包含（「遮天」⊂「遮天 全集」）——但差太多字就是不同书
+     （「三体」⊂「三体黑暗森林」在书身份上其实是两部，降权）。 */
+  if (short.length >= 2 && long.indexOf(short) >= 0) {
+    const diff = long.length - short.length;
+    return diff <= 3 ? 0.93 : 0.8;
+  }
+  let best = Math.max(diceBigram(a, b) * 0.95, pySim(a, b));
+  const ed = editSim(a, b);
+  if (Math.max(a.length, b.length) >= 3) {
+    best = Math.max(best, ed);
+  } else if (a.length === b.length && a.charAt(0) === b.charAt(0)) {
+    // 两个字的名字：编辑距离一错就只剩 0.5，字形上只给一个低位保底，
+    // 真正的判据交给拼音（遮天/遮田同音 0.95；遮天/遮地 0.6 ⇒ 不过阈值）
+    best = Math.max(best, 0.55);
+  }
+  return best;
+}
+
+/** 在一批候选里挑最像的那本。认不准（两个候选分数贴近且不是同一本）⇒ 返回 null，
+    宁可不猜 —— 续播到**别的书**比从第 1 集开始更糟。 */
+function fuzzyPickBook(pool, key, wk) {
+  if (!key || key.length < 2 || !pool.length) return null;
+  const min = (wk === 'song') ? 0.74 : 0.68;
+  let best = null, second = null;
+  for (const it of pool) {
+    let s = 0;
+    if (it.bk) s = Math.max(s, bookSim(key, it.bk));
+    if (it.bq && it.bq !== it.bk) s = Math.max(s, bookSim(key, it.bq) * 0.98);
+    if (!s) continue;
+    if (!best || s > best.score) {
+      if (best) second = best;
+      best = { b: it.b, score: s };
+    } else if (!second || s > second.score) {
+      second = { b: it.b, score: s };
+    }
+  }
+  if (!best || best.score < min) return null;
+  if (second && second.score >= min && (best.score - second.score) < 0.06
+    && String(second.b.book || '') !== String(best.b.book || '')) return null;
+  return best;
+}
+
 /** 书级共享续播点：扫 books 全表（书名/口播词双向部分匹配，同本机口径），取最近上报的一条。
  *  ★ v1.7.27：wantKind 过滤（'book' 默认 / 'song' / 'radio'）——书名匹配到歌单不串台。
- *    song 命中返回 {kind:'song', idx（0 基第几首）, title, tracks}，无集语义。 */
-function histResumeShared(q, wantKind, grp) {
+ *    song 命中返回 {kind:'song', idx（0 基第几首）, title, tracks}，无集语义。
+ *  ★ v1.7.59：精确层落空 ⇒ 相似度层兜底（allowFuzzy!==false 时），返回里带
+ *    fuzzy:1 / score / from（用户说的原话），book 是记录里的真书名。 */
+function histResumeShared(q, wantKind, grp, allowFuzzy) {
   const wk = String(wantKind || 'book');
   const wantGrp = grp ? String(grp) : '';
   const d = histLoad();
-  const key = String(q || '').toLowerCase().replace(/\s+/g, '');
+  const key = bookNorm(q);
   if (!key || !d.books) return null;
-  let best = null;
+  const pool = [];
   for (const k of Object.keys(d.books)) {
     const b = d.books[k] || {};
     if (String(b.kind || 'book') !== wk) continue;   // ★ v1.7.27：老记录无 kind 视作 book
     // ★ v1.7.38：按组隔离 —— 给了组就只认本组（老记录无 grp 视作默认组）；
     //   没给组（匿名读，识别不出设备）⇒ 不筛，保持旧的全共享行为。
     if (wantGrp && String(b.grp || DG_DEFAULT) !== wantGrp) continue;
-    const bk = String(b.book || '').toLowerCase().replace(/\s+/g, '');
-    const bq = String(b.q || '').toLowerCase().replace(/\s+/g, '');
-    const hit = (bk && (bk.indexOf(key) >= 0 || key.indexOf(bk) >= 0))
-      || (bq && (bq.indexOf(key) >= 0 || key.indexOf(bq) >= 0));
+    pool.push({ b, bk: bookNorm(b.book), bq: bookNorm(b.q) });
+  }
+  let best = null;
+  for (const it of pool) {
+    const hit = (it.bk && (it.bk.indexOf(key) >= 0 || key.indexOf(it.bk) >= 0))
+      || (it.bq && (it.bq.indexOf(key) >= 0 || key.indexOf(it.bq) >= 0));
     if (!hit) continue;
-    if (!best || (b.at || 0) > (best.at || 0)) best = b;
+    if (!best || (it.b.at || 0) > (best.at || 0)) best = it.b;
+  }
+  let fz = null;
+  if (!best && allowFuzzy !== false) {
+    fz = fuzzyPickBook(pool, key, wk);
+    if (fz) best = fz.b;
   }
   if (!best) return null;
+  const extra = fz ? { fuzzy: true, score: Math.round(fz.score * 100) / 100, from: String(q || '') } : {};
   if (wk === 'song') {
-    return {
+    return Object.assign({
       kind: 'song', book: best.book || best.q || key, q: best.q || key,
       idx: Math.max(0, (parseInt(best.ep, 10) || 1) - 1),
       title: best.title || '', tracks: best.tracks || [],
       pos: Number(best.pos) || 0, ts: best.at || 0, shared: true, dev: best.dev || '',
-    };
+    }, extra);
   }
   const dur = Number(best.dur) || 0;
-  const out = {
+  const out = Object.assign({
     kind: wk, book: best.book || best.q || key, q: best.q || key,
     ep: best.ep || 1, pos: Number(best.pos) || 0, dur,
     ts: best.at || 0, shared: true, dev: best.dev || '',
-  };
+  }, extra);
   // 与本机续播同口径：上一集真听完（fin / pos 贴集尾 3 秒内）⇒ 从下一集开头继续
   if (best.fin || (dur > 0 && out.pos >= dur - 3)) {
     return Object.assign(out, { ep: (best.ep || 1) + 1, pos: 0, off: 0, nextEp: true });
@@ -4176,15 +4309,21 @@ const server = http.createServer(async (req, res) => {
           off: Math.max(0, (rm.pos || 0) - 10),
           nextEp: !!rm.nextEp,     // ★ v1.6.2：上一集已听完 ⇒ 从下一集开头起，且越界即全家完
         } : null;
+        /* ★ v1.7.59：续播记录是「相似度」找回的（书名识别错了）⇒ 用记录里的真名去找书，
+           否则记录找回来了、书还是按错名搜，照样搜不到。 */
+        const rq = (rm && rm.fuzzy && rm.book && rm.book !== q) ? rm.book : q;
+        if (rq !== q) {
+          console.log('[resume] 书名按记录纠正：「' + q + '」→「' + rq + '」（≈' + rm.score + '）');
+        }
         if (resume) {
           console.log('[hist] ' + (resume.nextEp ? '上一集已听完，续到' : '续播')
-            + '「' + q + '」第 ' + resume.ep + ' 集 +' + resume.off.toFixed(0) + 's'
+            + '「' + rq + '」第 ' + resume.ep + ' 集 +' + resume.off.toFixed(0) + 's'
             + (resume.nextEp ? '' : '（上次 ' + (rm.pos || 0).toFixed(0) + 's）'));
         }
-        const r = await apBookItems(q, ep, nRaw || 1, resume, ss)
+        const r = await apBookItems(rq, ep, nRaw || 1, resume, ss)
           .catch(e => ({ err: String(e && e.message || e) }));
         if (r.err) {
-          console.log('[ap] 有声书「' + q + '」' + r.err + (r.tail ? '（正常收尾）' : ''));
+          console.log('[ap] 有声书「' + rq + '」' + r.err + (r.tail ? '（正常收尾）' : ''));
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           return res.end(r.err);
         }
@@ -5111,9 +5250,14 @@ const server = http.createServer(async (req, res) => {
         off: Math.max(0, (rm.pos || 0) - 10),
         nextEp: !!rm.nextEp,
       } : null;
-      const r = await apBookItems(q, ep, n, resume, ss)
+      /* ★ v1.7.59：同上 —— 相似度找回的记录要用真名去解析（ASR 认错字时唯一的活路）。 */
+      const rq = (rm && rm.fuzzy && rm.book && rm.book !== q) ? rm.book : q;
+      if (rq !== q) {
+        console.log('[resume] 书名按记录纠正：「' + q + '」→「' + rq + '」（≈' + rm.score + '）');
+      }
+      const r = await apBookItems(rq, ep, n, resume, ss)
         .catch(e => ({ err: String((e && e.message) || e) }));
-      if (r.err) return send(res, { ok: false, tail: !!r.tail, err: r.err, book: q });
+      if (r.err) return send(res, { ok: false, tail: !!r.tail, err: r.err, book: rq });
       const self = selfBase(req);
       /* ★ v1.7.56 坑：apBookItems 内部是通过 127.0.0.1 自调 /api/abl/eps 取集表的，
          那边 selfBase 只能算出 http://127.0.0.1:8100 ⇒ 本地集的 url 会带 loopback，
@@ -5711,14 +5855,21 @@ const server = http.createServer(async (req, res) => {
       const devQ = String(u.searchParams.get('dev') || '').trim();
       const grp = devQ ? devGroupId(devQ) : reqGroupId(req);
       if (devQ) console.log('[grp] /v1/resume dev=' + devQ + ' q=' + q + ' → ' + (grp || 'ALL'));
-      const r = histResumeShared(q, 'book', grp);
-      if (!r) return send(res, { ok: true, found: false });
+      // ★ v1.7.59：&fuzzy=0 关掉相似度兜底（排查用）。
+      const allowFuzzy = String(u.searchParams.get('fuzzy') || '1') !== '0';
+      const r = histResumeShared(q, 'book', grp, allowFuzzy);
+      if (!r) return send(res, { ok: true, found: false, ver: MS_VER });
+      if (r.fuzzy) {
+        console.log('[resume] 书名没精确命中，按相似度兜底：「' + q + '」→「' + r.book
+          + '」（' + r.score + '）ep=' + r.ep + ' pos=' + r.pos);
+      }
       return send(res, {
         ok: true, found: true, ver: MS_VER,
         book: r.book, q: r.q || q,
         ep: r.ep || 1, pos: r.pos || 0, dur: r.dur || 0,
         off: Math.max(0, Math.round((r.pos || 0) - 10)),
         fin: !!r.fin, nextEp: !!r.nextEp,
+        fuzzy: !!r.fuzzy, score: r.score || 0, from: r.from || '',
         dev: r.dev || '', at: r.ts || 0, grp: grp || '',
       });
     }
@@ -5893,6 +6044,7 @@ module.exports = {
   DG_FILE, DG_DEFAULT, dgLoad, dgFlush, dgInit, dgSnapshot, dgGrpName,
   devDelete,                              // ★ v1.7.58：删设备 + 记录（Web ✕）
   devGroupId, reqGroupId, isPseudoDev, bookKeyOf,
+  bookSim, bookNorm, fuzzyPickBook,      // ★ v1.7.59：书名相似度（续播兜底，测试出口）
   histBackfillStream,
   histBackfillStreamAuto,
   isAblBook, _setAblNamesForTest,       // ★ v1.7.43：本地书判定（/v1/pos 来源标签用）
