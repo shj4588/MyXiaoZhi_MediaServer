@@ -278,7 +278,29 @@ const PORT = pIdx > -1 ? parseInt(argv[pIdx + 1], 10) : 8099;
 //   认不准就不猜：两个候选分数贴近（<0.06）且不是同一本 ⇒ 放弃，
 //   宁可从第 1 集开始，也不要把人续播到**另一本书**上去（那比丢进度更糟）。
 //   关掉这层：`/v1/resume?…&fuzzy=0`。测试：`_tests/book-fuzzy.js`。
-const MS_VER = '1.7.59';
+// 1.7.62（2026-11-29）：**播放记录统一折叠 + 音乐来源误标纠正**（用户拍板：
+//   「统一和 R1 一样折叠，不要每个设备都改一次」）。
+//   现象：ldyb5 / AlphaPi 的播放记录同一集/同一首每次上报都**新增一行**（只有
+//   R1 正常折叠），而且 ldyb5 的歌被标成「节目」。
+//   根因（三处，全在服务端，设备端零改动）：
+//   ① histDevTouch 的合并只认 list[0] 且 book 限 3 分钟窗、song **压根没有合并
+//      分支**。R1 有 15s 周期上报永远在窗内所以看起来正常；ldyb5 只在起播/暂停/
+//      切集时上报，间隔常超 3 分钟 ⇒ 每次开新行；song 每次上报必开新行。
+//   ② AlphaPi 每次 /ap/play 都 histStart 开新行，同一集重听/续播裂成多条。
+//   ③ /api/src 的 rid 反查/书名兜底太松：歌曲 rid 撞上缓存集号、歌名双向包含
+//      书名都会判成 online_program，行标签成了「在线节目」。
+//   修法（折叠只看身份不看时间窗，一套规则管所有设备）：
+//   · histDevTouch：从列表头向后扫第一条「同 kind + 同 q（book 还要同集）」的行，
+//     命中就原地更新 pos/done/ts 并挪到列表头；换书/换集/换歌/换台才开新行。
+//     song / radio 从此也有折叠；book 的 3 分钟窗取消（重听同一集 = 只变时间）。
+//     v1.7.40 的结算口径保留（done 不抹实时位置；同身份重听复活 done 行）。
+//   · histStart：起播落账同样按身份折叠 —— 同 kind+q（book 同集）的旧行复用
+//     （清上一轮 done/fin/paused/devsync 结算态、挪到列表头返回），AlphaPi 的
+//     /ap/play 与 /r/ /m/ stream 记录从此不再为同一内容开新行。
+//   · srcFromUrl 书名兜底从「双向包含」收紧为**全等**（歌名包含书名的误判源头）。
+//   · /v1/pos：kind=song 时把误标的 online_program / local_program 纠正成对应的
+//     *_music —— kind 是设备解析歌单时的语义真值，行标签跟着 kind 走。
+const MS_VER = '1.7.62';
 
 // 1.7.39（2026-11-18）：**修「播放记录在几集之间来回跳」**
 //   现象：R1 在听「遮天 第4集」，播放记录却每 14 秒来回刷「第1集」和「第4集」两条，
@@ -559,7 +581,10 @@ function srcFromUrl(url, q, radios, books) {
   if (key.length >= 2) {
     for (const b of (books || [])) {
       const n = String(b && b.book || b && b.title || '').toLowerCase().replace(/\s+/g, '');
-      if (n && (n.indexOf(key) >= 0 || key.indexOf(n) >= 0)) {
+      /* ★ v1.7.62：双向包含收紧为**全等** —— 歌名与书名互相包含太常见
+         （歌名撞书名 / 歌名是书名前缀），宽松匹配会把普通歌曲判成「在线节目」，
+         行标签直接错。兜底的本意是「用户说的就是书名」，全等足够。 */
+      if (n && n === key) {
         return { src: 'online_program', srcLabel: SRC_LABELS.online_program,
           radio: false, name: String(b.book || b.title || ''), via: 'title' };
       }
@@ -2233,9 +2258,48 @@ function migrateR1DeviceIdentity() {
   }
 }
 
-/** 起播记账：返回的 entry 是被 list/last 共享引用的对象，结束时直接改 pos 即可 */
+/** 起播记账：返回的 entry 是被 list/last 共享引用的对象，结束时直接改 pos 即可
+ *  ★ v1.7.62：起播落账也按「身份」折叠（与 histDevTouch 同一套口径）——
+ *  同设备已有一行同 kind + 同 q（book 还要同集）⇒ 复用那一行：清掉上一轮的
+ *  done/fin/paused/devsync 结算态（这是一场新播放）、更新 ts/off/ep/title/dur、
+ *  挪到列表头并返回它（/ap/pos 心跳与 histEnd 会继续写这一行）；
+ *  换书 / 换集 / 换歌 / 换台才真正开新行。
+ *  动机：AlphaPi 每次 /ap/play 都 histStart 开新行，同一集重听/续播在设备列表
+ *  里裂成多条；/r/ /m/ stream 记录同理（同内容重播不再重复落行）。 */
 function histStart(req, rec) {
   const dev = histDevice(req);
+  const kind = String((rec && rec.kind) || 'song');
+  const q = String((rec && rec.q) || '');
+  if (!Array.isArray(dev.list)) dev.list = [];
+  let li = -1;
+  for (let i = 0; i < dev.list.length; i++) {
+    const r = dev.list[i];
+    if (!r || String(r.kind || 'book') !== kind) continue;
+    if (String(r.q || '') !== q) continue;
+    if (kind === 'book' && (Number(r.ep) || 0) !== (Number((rec && rec.ep) || 0))) continue;
+    li = i; break;
+  }
+  if (li >= 0) {
+    const lt = dev.list[li];
+    lt.ts = Date.now();
+    lt.off = Number((rec && rec.off) || 0);
+    lt.pos = Number((rec && rec.pos) || 0);
+    lt.done = false; lt.fin = false; lt.paused = false; lt.devsync = false;
+    delete lt.endTs; delete lt.err;
+    if ((Number((rec && rec.ep) || 0)) > 0) lt.ep = Number(rec.ep) || 0;
+    if (rec && rec.title) lt.title = rec.title;
+    if (rec && rec.dur) lt.dur = rec.dur;
+    if (rec && rec.book) lt.book = rec.book;
+    if (rec && rec.artist) lt.artist = rec.artist;
+    if (srcNorm(rec && rec.src)) {
+      const w = withSrc({}, rec.src);
+      lt.src = w.src; lt.srcLabel = w.srcLabel;
+    }
+    if (li > 0) { dev.list.splice(li, 1); dev.list.unshift(lt); }
+    dev.last = lt;
+    histTouch();
+    return lt;
+  }
   const entry = withSrc(Object.assign({
     ts: Date.now(), kind: 'song', q: '', title: '', ep: 0, off: 0, pos: 0, done: false,
   }, rec || {}));
@@ -2532,7 +2596,14 @@ function histBookSave(rec) {
 }
 
 /** ★ v1.7.16：/v1/pos 带显式 devId 的上报也落「设备维度」一条（R1 等新客户端进播放记录设备列表）。
- *  同一设备同一本书同一集：原地更新 pos/done/ts，不刷屏；换书/换集/播完才新增一行。 */
+ *  ★ v1.7.62 统一折叠（所有设备一套规则，见顶部 changelog）：
+ *    · 匹配对象从「只看 list[0]」改成「扫描同 kind + 同 q 的最新一行」；
+ *    · **时间窗取消**（book 3min / radio 30min）—— ldyb5 这类没有周期心跳的客户端，
+ *      两次上报间隔常超窗 ⇒ 每次开新行刷屏；现在同一集/同一首重听也折叠，只有时间变化；
+ *    · song 补上折叠分支（以前压根没有，每次上报必开新行）；
+ *    · book 的 v1.7.39 集号弹性合并**原样保留**（两路错标 ep 不同但位置没回退 ⇒ 合并）；
+ *    · 新增「重听复活」门控：done 行收到非结算上报，且位置明显回退或行已凉（>3min）
+ *      ⇒ 撤销 done、ep/pos 跟随新上报；几分钟内的同集回写仍只推 ts（v1.7.40 口径）。 */
 function histDevTouch(devId, devName, rec) {
   const d = histLoad();
   if (!d.devices) d.devices = {};
@@ -2540,80 +2611,100 @@ function histDevTouch(devId, devName, rec) {
   dev.name = devName || dev.name || devId;
   dev.ip = dev.ip || '';
   dev.seen = Date.now();
-  const lt = (Array.isArray(dev.list) && dev.list[0]) || null;
+  const kind = String((rec && rec.kind) || 'book');
+  const q = String((rec && rec.q) || '');
+  if (!Array.isArray(dev.list)) dev.list = [];
+  let li = -1;
+  for (let i = 0; i < dev.list.length; i++) {
+    const r = dev.list[i];
+    if (!r || String(r.kind || 'book') !== kind) continue;
+    if (String(r.q || '') !== q) continue;
+    li = i; break;
+  }
+  const lt = li >= 0 ? dev.list[li] : null;
   const e = withSrc(Object.assign({
-    ts: Date.now(), kind: 'book', q: '', title: '', ep: 0, off: 0, pos: 0, done: false,
+    ts: Date.now(), kind, q, title: '', ep: 0, off: 0, pos: 0, done: false,
   }, rec || {}), (rec && rec.src) || (lt && lt.src));
   e.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  /* ★ v1.7.39：同一场收听的两路上报合并成一条（不再要求 ep 相等）。
-     以前 `lt.ep === e.ep` 才合并，于是「同一场播放」被两路用不同集号写进来
-     （R1 实测：device ProgProgress 报 ep=5、player 网页回写报 ep=1，8s/15s 交替）
-     ⇒ 列表里同书留两条，两路轮流刷新 ⇒ 播放记录在两集之间来回跳。
-     判据：3 分钟内 + 同书 + 「ep 相同，或位置没有大幅回退」。
-       · 错标：ep5 pos=227 → ep1 pos=160 ⇒ 位置没回退（160+120 ≥ 227），是同一次
-         播放被贴错集号 ⇒ 合并，ep 跟随最新一条；
-       · 正常换集：上一集 pos=315 → 新集 pos=8 ⇒ 位置大幅回退（8+120 < 315），
-         真的是新一集从头开始 ⇒ 照旧新建条目，记录流水不变。
-     （先按 |Δpos| ≤ 45 判过，实测网页那路的秒数会和真值差 67s，故改成回退判据。） */
-  const prevPos = Number(lt && lt.pos) || 0;
-  const rewound = (Number(e.pos) || 0) + 120 < prevPos;     // 位置大幅回退 = 新一集从头
-  /* 晚到的旧集结算（下面第 3 个分支）也并进当前条 —— 换集时「上一集听完」的结算
-     常常比新一集的实时上报晚到，若按 rewound 新建，列表里就多一条 pos=0 的旧集假记录。 */
-  const lateDone = !!e.done && (Number(e.ep) || 0) > 0 && (Number(e.ep) || 0) < (Number(lt && lt.ep) || 0);
-  const sameRun = lt && (
-    /* ★ v1.7.45：电台（广播）也并进当前条 —— 它没有集号，身份就是台名。
-       以前只合并 book，而 device 每 30 秒上报一次广播位置 ⇒ 设备列表被同一个台
-       刷成几十行、时间还一直跳。 */
-    (lt.kind === 'radio' && e.kind === 'radio' && lt.q === e.q
-      && (Date.now() - (Number(lt.ts) || 0) <= 1800000))
-    || (lt.kind === 'book' && e.kind === 'book'
-      && lt.q === e.q
-      && (Date.now() - (Number(lt.ts) || 0) <= 180000)
-      && (Number(lt.ep) === Number(e.ep) || !rewound || lateDone))
-  );
-  if (sameRun) {
-    /* ★ v1.7.40：结算（done/fin）上报也并进当前这条，而不是另开一条 pos=0 的「假记录」。
-       以前 `&& !e.done` 把结算挡在合并之外 ⇒ 每集换集结算都新建一条 {ep:旧集, pos:0, done},
-       它顶到 list[0] 成为设备「当前在播」快照；随后新一集的上报又因为「已 done 不改写」只推 ts
-       ⇒ 设备维度的时间永远停在那一集的 0（实测 R1：书级 ep=13/pos=172，设备记录死守 12 集 0）。
-       现在的口径：
-         · 结算且 ep 不比当前旧 ⇒ 标 done，pos 只升不降（结算常带 pos=0，不能抹掉实时位置）；
-         · 未结算且未 done ⇒ 照常更新 ep/pos；
-         · 已 done 但这一轮集号前进了 ⇒ 说明还在往下听，**复活**这条（done=false）;
-         · 已 done 且只是同集的回写 ⇒ 只推 ts，不刷屏也不篡改播完快照（老行为保留）。 */
-    const eps = Number(e.ep) || 0;
-    const lts = Number(lt.ep) || 0;
-    const epAhead = eps > 0 && eps > lts;
-    if (e.done) {
-      if (eps === 0 || eps >= lts) {          // 晚到的旧集结算（eps<lts）不把快照拉回旧集
-        if (eps > 0) lt.ep = eps;
-        if ((Number(e.pos) || 0) >= (Number(lt.pos) || 0)) lt.pos = Number(e.pos) || 0;
-        lt.done = true;
-      }
-    } else if (!lt.done) {
-      if (eps > 0) lt.ep = eps;
-      lt.pos = e.pos;
-    } else if (epAhead) {
-      /* ★ v1.7.40：集号前进了 = 明确还在往下播（结算后新一集的实时上报）。
-         只认集号前进，不认「位置更大」—— 同集两路秒数抖动实测能差 67s，
-         拿位置当证据会把刚播完的快照误复活。 */
-      lt.done = false;
-      lt.ep = eps;
-      lt.pos = e.pos;
-    }
-    if (e.title && !e.done) lt.title = e.title;
-    if (e.dur) lt.dur = e.dur;
-    lt.ts = e.ts;
-    dev.last = lt;
+  if (li < 0) {
+    dev.list.unshift(e);
+    if (dev.list.length > HIST_MAX) dev.list.length = HIST_MAX;
+    dev.last = e;
     histTouch();
-    return lt;
+    return e;
   }
-  dev.list = Array.isArray(dev.list) ? dev.list : [];
-  dev.list.unshift(e);
-  if (dev.list.length > HIST_MAX) dev.list.length = HIST_MAX;
-  dev.last = e;
+  const eps = Number(e.ep) || 0;
+  const lts = Number(lt.ep) || 0;
+  const rewound = (Number(e.pos) || 0) + 120 < (Number(lt.pos) || 0);   // 位置大幅回退 = 新一集从头
+  /* 晚到的旧集结算也并进当前条 —— 否则列表里多一条 pos=0 的旧集假记录（v1.7.39 口径）。 */
+  const lateDone = !!e.done && eps > 0 && eps < lts;
+  /* song/radio 没有集语义，身份就是 q，永远合并；book 看集号弹性规则。 */
+  const sameRun = kind !== 'book'
+    || lts === eps || !rewound || lateDone;
+  if (!sameRun) {
+    /* 真换集（集号不同且位置大幅回退）⇒ 照旧新建一行，记录流水不变。 */
+    dev.list.unshift(e);
+    if (dev.list.length > HIST_MAX) dev.list.length = HIST_MAX;
+    dev.last = e;
+    histTouch();
+    return e;
+  }
+  /* 合并进匹配行 —— v1.7.40 结算口径（保留）：
+     · 结算且 ep 不比当前旧 ⇒ 标 done，pos 只升不降（结算常带 pos=0）；
+     · 未结算且未 done ⇒ 照常更新 ep/pos；
+     · 已 done 但集号前进 ⇒ 复活（v1.7.40）；
+     · ★ v1.7.62 新增：已 done 且这轮是**重听**（位置明显回退，或行已凉 >3min）
+       ⇒ 复活，ep/pos 跟随新上报 —— 同一集重听只变时间，不被旧 done 快照钉死；
+     · 已 done 且只是几分钟内的同集回写 ⇒ 只推 ts，不篡改播完快照（老行为保留）。 */
+  const stale = (Date.now() - (Number(lt.ts) || 0) > 180000);
+  if (e.done) {
+    if (eps === 0 || eps >= lts) {
+      if (eps > 0) lt.ep = eps;
+      if ((Number(e.pos) || 0) >= (Number(lt.pos) || 0)) lt.pos = Number(e.pos) || 0;
+      lt.done = true;
+    } else {
+      /* ★ v1.7.62：迟到的旧集结算 → 落到**对应集号的旧行**上（标 done、pos 只升），
+         原地更新不挪位 —— 既不新建 pos=0 假记录，也不把旧集顶回列表头，
+         旧集自己的行还能正确显示「已听完」。找不到那行就只推 ts（老口径）。 */
+      const oi = dev.list.findIndex(r => r && String(r.kind || 'book') === kind
+        && String(r.q || '') === q && (Number(r.ep) || 0) === eps);
+      if (oi >= 0) {
+        const old = dev.list[oi];
+        if ((Number(e.pos) || 0) >= (Number(old.pos) || 0)) old.pos = Number(e.pos) || 0;
+        old.done = true;
+        if (e.title && !old.title) old.title = e.title;
+        if (e.dur) old.dur = e.dur;
+        old.ts = e.ts;
+      }
+    }
+  } else if (!lt.done) {
+    if (eps > 0) lt.ep = eps;
+    lt.pos = e.pos;
+  } else if (eps > 0 && eps > lts) {
+    /* 集号前进 = 明确还在往下播（结算后新一集的实时上报）。只认集号前进，
+       不认「位置更大」—— 同集两路秒数抖动实测能差 67s（v1.7.40）。 */
+    lt.done = false;
+    lt.ep = eps;
+    lt.pos = e.pos;
+  } else if (stale || rewound) {
+    lt.done = false;
+    if (eps > 0) lt.ep = eps;
+    lt.pos = e.pos;
+  }
+  if (e.title && (!e.done || !lt.title)) lt.title = e.title;
+  if (e.dur) lt.dur = e.dur;
+  /* ★ v1.7.60：同一场两路上报时把「显式 src」同步到设备列表快照（保留）。 */
+  if (srcNorm(rec && rec.src)) {
+    lt.src = e.src;
+    lt.srcLabel = e.srcLabel || SRC_LABELS[e.src];
+  }
+  /* 命中行挪到列表头 = 「正在听的内容」置顶。但**结算**（done）上报例外 ——
+     匹配行不在列表头时是晚到的旧集结算，原地更新即可，别把旧集顶回最上面。 */
+  if (li > 0 && !e.done) { dev.list.splice(li, 1); dev.list.unshift(lt); }
+  lt.ts = e.ts;
+  dev.last = lt;
   histTouch();
-  return e;
+  return lt;
 }
 
 /* ★ v1.7.59：书名「归一化 + 相似度」——续播兜底的最后一层。
@@ -5804,14 +5895,22 @@ const server = http.createServer(async (req, res) => {
          itemId/album 读身份（device 1.3.348 + player pl-1.6.162），是唯一权威 ⇒
          服务端把上报值原样落库，既不改集号也不删别人的记录。 */
       const epUse = body.ep;
+      /* ★ v1.7.62：kind 是设备解析歌单/书目时的语义真值 —— song 不该挂节目来源。
+         /api/src 的 rid 反查对「音乐 rid 撞上缓存集号」（同源 rid 空间重叠）会误判
+         online_program，行标签就成了「在线节目」（ldyb5 实测）。这里按 kind 纠正。 */
+      let srcUse = body.src || (kind === 'book' && isAblBook(q) ? 'local_program' : '')
+        || (kind === 'radio' ? 'radio' : '');
+      if (kind === 'song') {
+        if (srcUse === 'online_program') srcUse = 'online_music';
+        else if (srcUse === 'local_program') srcUse = 'local_music';
+      }
       const cur = histBookSave({
         book: body.book || q, q, kind, ep: epUse, pos: body.pos,
         dur: body.dur, fin: body.fin, title: body.title, dev,
         // ★ v1.7.31：设备上报不覆盖起播时的权威来源（本地/在线/电台）
         // ★ v1.7.43：设备没给 src 时，书在本地库里就是本地节目 —— 用服务端权威名单判，
         //   不再按 kind 一律推成「在线节目」（本地书被标错来源的老问题）。
-        src: body.src || (kind === 'book' && isAblBook(q) ? 'local_program' : '')
-          || (kind === 'radio' ? 'radio' : ''),
+        src: srcUse,
       });
       console.log('[v1/pos] ' + dev + ' ' + kind + '「' + (cur ? cur.book : q) + '」'
         + (kind === 'radio' ? '' : '第 ' + (cur ? cur.ep : body.ep))

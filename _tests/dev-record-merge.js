@@ -84,7 +84,7 @@ push({ kind: 'book', q: '凡人修仙传', book: '凡人修仙传', ep: 1, pos: 
 eq(list(DEV).length, 2, '换书新建');
 eq(list(DEV)[0].q, '凡人修仙传', '最新一条是新书');
 
-console.log('\n[4] 超过 3 分钟窗口 ⇒ 不折叠');
+console.log('\n[4] ★v1.7.62 超过 3 分钟窗口 ⇒ 照样折叠（重听同一集只变时间，不再刷屏）');
 reset();
 push(bookRec(1, 96));
 {
@@ -93,7 +93,8 @@ push(bookRec(1, 96));
   S.histFlush();
 }
 push(bookRec(1, 100));
-eq(list(DEV).length, 2, '换时段再听留两条');
+eq(list(DEV).length, 1, '换时段再听同一集仍是一行（时间窗取消）');
+eq(list(DEV)[0].pos, 100, '位置跟随重听上报');
 
 console.log('\n[5] 同书同 ep 前进 ⇒ 合并（老行为不回归）');
 reset();

@@ -1958,9 +1958,11 @@ function histLine(e) {
   else name = (e.title || e.q) + (e.tracks && e.tracks.length > 1 ? ' 等 ' + e.tracks.length + ' 首' : '') + ' · ' + fmtDur(e.pos);
   return '<div class="rw"><b>' + esc(k) + '</b><span>' + esc(name) + '</span><i>' + fmtAgo(e.ts) + '</i></div>';
 }
-function loadHist() {
+/* ★ v1.7.61：quiet=true 表示自动刷新 —— 保留两个滚动容器的位置，不把用户正在看的行弹回顶部 */
+function loadHist(quiet) {
   fetch('/api/history').then(function (r) { return r.json(); }).then(function (d) {
     var box = $('histList'), note = $('histNote'), bkBox = $('histBooks');
+    var syL = quiet ? box.scrollTop : 0, syB = quiet ? bkBox.scrollTop : 0;
     box.innerHTML = ''; bkBox.innerHTML = '';
     /* ★ v1.7.38：设备名 / 所属组名映射（书级区与设备列表都要用，放函数头避免分支未赋值） */
     var devName = {}, devGrp = {}, grpName = {};
@@ -2004,6 +2006,7 @@ function loadHist() {
     }
     if (!d || !d.count) {
       note.innerHTML = '还没有记录 —— 让小智说一句「播放周杰伦」或「听三体」，这里就会出现。';
+      if (quiet) { box.scrollTop = syL; bkBox.scrollTop = syB; }
       return;
     }
     note.innerHTML = '共 <b>' + d.count + '</b> 台设备 · 存在 <code>' + esc(d.file) + '</code>';
@@ -2018,11 +2021,29 @@ function loadHist() {
         + '<div class="rows">' + (dev.list || []).map(histLine).join('') + '</div>';
       box.appendChild(el);
     });
+    if (quiet) { box.scrollTop = syL; bkBox.scrollTop = syB; }
   }).catch(function (e) {
     $('histNote').textContent = '读取失败：' + (e && e.message || e);
   });
 }
 $('bHistRe').onclick = function (e) { e.preventDefault(); loadHist(); msg('播放记录已刷新'); };
+/* ★ v1.7.61：播放记录页自动刷新 —— 进入该 tab 每 8 秒拉一次，离开即停。
+   历史上这页从来就没有轮询（SHELF_POLL 只属于「我的节目」页），播放中记录不会自己走。
+   ★ v1.7.62：切后台不再销毁定时器 —— 旧版 document.hidden 时直接 stopHistPoll()，
+   手机上切到微信再切回来，定时器已死且不会再有 tab click 重启 ⇒ 自动刷新永久失效。
+   现在后台只跳过该次拉取、保留定时器，回到前台下一拍继续刷。 */
+var HIST_POLL = null;
+function startHistPoll() {
+  if (HIST_POLL) return;
+  HIST_POLL = setInterval(function () {
+    if ($('pgHist').style.display === 'none') { stopHistPoll(); return; }
+    if (document.hidden) return;   // 后台跳过本次，定时器留着
+    loadHist(true);
+  }, 8000);
+}
+function stopHistPoll() {
+  if (HIST_POLL) { clearInterval(HIST_POLL); HIST_POLL = null; }
+}
 $('bHistClrAll').onclick = function (e) {
   e.preventDefault();
   if (!confirm('清空所有设备的播放记录？（只删记录，不删任何音频文件）')) return;
@@ -2933,7 +2954,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
     $('pgSrc').style.display = k === 'src' ? '' : 'none';
     $('pgHist').style.display = k === 'hist' ? '' : 'none';
     $('pgGroups').style.display = k === 'groups' ? '' : 'none';
-    if (k === 'hist') loadHist();
+    if (k === 'hist') { loadHist(); startHistPoll(); } else stopHistPoll();
     if (k === 'groups') loadGroups();
     if (k === 'shelf') switchShelfSub(SHESUB);   // v1.7.33：按当前子栏加载（在线节目 / 本地节目）
     if (k === 'radio') renderRadio();
