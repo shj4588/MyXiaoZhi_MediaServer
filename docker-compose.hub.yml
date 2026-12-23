@@ -1,0 +1,44 @@
+# MyXiaoZhi_MediaServer —— 直接拉取 Docker Hub 已发布镜像（linux/amd64 + linux/arm64 多架构，不用本地构建）
+#
+# 镜像：hintcnuie/myxiazhi-mediaserver（Docker Hub，公开仓库）
+#   · 标签 1.7.71 = v1.7.71；latest 指向同一个多架构索引
+#   · 架构：linux/amd64（Intel / AMD x86_64）+ linux/arm64（树莓派 4/5、香橙派、RK3399、Podroid arm64 VM）
+#           docker pull 会按本机架构自动选层，无需 --platform
+#   · 镜像里已带 ffmpeg 8.0.1（AlphaPi 小智 8bit/24k 转码用），不用 --build、不用构建参数
+#   · 32 位 ARM（armv7）没有现成镜像，请改用根目录 docker-compose.yml 本地构建
+#   · 显式架构标签：1.7.71-arm64（只含 arm64 清单）；也可 docker pull --platform linux/amd64|linux/arm64 强制指定
+#
+# 用法：
+#   docker compose -f docker-compose.hub.yml pull
+#   docker compose -f docker-compose.hub.yml up -d
+#   （也可以把本文件复制成 docker-compose.yml，之后直接 docker compose pull && docker compose up -d）
+#
+# 换版本 / 回滚：.env 里写 MS_TAG=1.7.71（默认 1.7.71），改完再 pull + up -d。
+# 群晖 DSM 7 逐步图文（含落雪一体 compose）见 docs/群晖DSM安装手册_MyXiaoZhi_MediaServer.md。
+services:
+  r1-media:
+    image: hintcnuie/myxiazhi-mediaserver:${MS_TAG:-1.7.71}
+    container_name: MyXiaoZhi_MediaServer
+    restart: unless-stopped
+    ports:
+      - "8100:8100"
+    volumes:
+      # ★ 关键：flag 账本 / 曲库池 / 本地标签缓存 / 播放记录 / 在线书目缓存必须活过容器重建
+      - ./files:/app/files
+      # ★ 本地音乐库：宿主机目录可用 .env 的 MUSIC_HOST 覆盖（默认 /volume1/music）
+      - ${MUSIC_HOST:-/volume1/music}:${MUSIC_DIR:-/music}
+      # ★ 本地有声书库：单独目录，只放有声书；宿主机目录可用 ABL_HOST 覆盖
+      - ${ABL_HOST:-/volume2/日立8TB氦气盘-2/qbdownload/有声读物}:${ABL_DIR:-/audiobook}
+    environment:
+      - TZ=Asia/Shanghai
+      - MUSIC_DIR=/music
+      - ABL_DIR=/audiobook
+      - RADIOS_FILE=/app/files/radios.json
+      # ---------------- AlphaPi（小智）兼容层 ----------------
+      - AP_TRANSCODE=auto
+      - AP_RATE=24000
+      - AP_BITS=8
+      - AP_CH=1
+      # 可选：- AP_GAIN_DB=3 / - AP_START_TIMEOUT_MS=20000 / - AP_IDLE_TIMEOUT_MS=20000
+    # files/ 由 SSH 建的多是 root 属主，与源码版一致显式 root 跑最省心
+    user: "0:0"
