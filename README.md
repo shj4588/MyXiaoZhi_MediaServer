@@ -7,6 +7,7 @@
 | **版本** | v1.7.71 |
 | **发布日期** | 2026-12-13 |
 | **部署方式** | 一个容器、一个端口 **8100** |
+| **Docker 镜像** | [`hintcnuie/myxiazhi-mediaserver`](https://hub.docker.com/repository/docker/hintcnuie/myxiazhi-mediaserver/general)：`1.7.71` / `latest`（`linux/amd64`，Docker Hub 直接拉，群晖等 x86 机器不用本地构建） |
 | **支持设备** | R1 音箱、AlphaPi（小智） |
 | **媒体范围** | 本地音乐、在线音乐、网络电台、本地有声书、播放记录、有声书续播、多设备分组共享进度、按设备降档转码 |
 
@@ -176,22 +177,31 @@
 
 ## 二、快速安装（5 步）
 
-**架构无关**：镜像基于官方 `node:20-alpine`（多架构 `amd64` / `arm64` / `arm/v7`），落雪
-`xcq0607/lxserver` 同样是三架构镜像 —— **x86 和 ARM 是同一条命令、同一份 compose**，
-差别只在换源和构建耗时：
+> **x86_64（Intel / AMD）可以直接拉 Docker Hub 已发布镜像，不用本地构建：**
+> `hintcnuie/myxiazhi-mediaserver:1.7.71`（同时有 `latest`，两者同一份镜像，`linux/amd64`）。
+> 群晖 DSM 7（DS920+ 等）逐步图文见 [`docs/群晖DSM安装手册_MyXiaoZhi_MediaServer.md`](docs/群晖DSM安装手册_MyXiaoZhi_MediaServer.md)，
+> 配套 compose：[`docker-compose.hub.yml`](docker-compose.hub.yml)（通用 x86 拉镜像版）、
+> [`docs/docker-compose.synology.yml`](docs/docker-compose.synology.yml)（群晖一体版，含落雪）。
+>
+> ![Docker Hub 已发布镜像](docs/images/dockerhub-repo.png)
+
+**先选路线**：Docker Hub 现成镜像只有 `amd64` 一份（由本项目 `Dockerfile` 在 x86_64 上构建，v1.7.71，
+digest `sha256:5f65241486c78b9830636afb1cd5772d8e9d123b1867552f7803ecdbc6bbd936`）；
+**ARM 设备没有现成镜像**，仍需本地构建。两种路线的差别只在「镜像从哪来」，
+运行参数、挂载、环境变量完全一致；落雪 `xcq0607/lxserver` 是三架构镜像，两边通用：
 
 | | **x86_64 / amd64**<br>群晖、飞牛、威联通、绿联、PVE、N100 小主机、Windows/Mac 上的 Docker Desktop | **ARM**<br>树莓派 4/5、香橙派、RK3399、以及 **Podroid**（Android 设备上跑 Linux VM 的 App，本项目开发机就是它） |
 |---|---|---|
-| 基础镜像 | `node:20-alpine` 的 amd64 层 | arm64 层 |
-| ffmpeg | apk 装 amd64 包（连带依赖几十 MB） | aarch64 包 |
-| 换源 | 一般**不用**；国内网络拉 npm 慢时再加 `AP_MIRROR` / `NPM_REGISTRY` | **建议换源**（官方源国内实测拖到十几分钟） |
-| 首次构建 | 2 核小主机约一两分钟 | arm64 VM 实测 5~15 分钟 |
+| 镜像来源 | **路线 A（推荐）**：`docker pull hintcnuie/myxiazhi-mediaserver:1.7.71`，不构建<br>**路线 B**：本地 `docker compose up -d --build` | 只有路线 B：本地构建（基础镜像 `node:20-alpine` arm64 层） |
+| ffmpeg | 路线 A 镜像里已带（Alpine amd64 ffmpeg 8.0.1）；路线 B 为 apk 装 amd64 包 | aarch64 包（apk 安装） |
+| 换源 | 路线 A 不用；路线 B 一般**不用**，国内网络拉 npm 慢时再加 `AP_MIRROR` / `NPM_REGISTRY` | **建议换源**（官方源国内实测拖到十几分钟） |
+| 首次耗时 | 路线 A 只受下载速度影响；路线 B 2 核小主机约一两分钟 | arm64 VM 实测 5~15 分钟 |
 | 降档转码速度<br>（24/96 → 44.1k） | 实测 **20~40 倍**实时，远快于播放 | aarch64 4 核实测约 **2.1 倍**实时，够用但不宽裕 |
-| 该用哪份 compose | 根目录 `docker-compose.yml` | 通用 ARM 机同上；Podroid VM 用 `docs/docker-compose.podroid.yml` |
+| 该用哪份 compose | 路线 A：`docker-compose.hub.yml`（群晖一体版 `docs/docker-compose.synology.yml`）<br>路线 B：根目录 `docker-compose.yml` | 通用 ARM 机同上；Podroid VM 用 `docs/docker-compose.podroid.yml` |
 
-> **两边镜像不能混用**：ARM 上 `docker save` 出来的镜像 `load` 到 x86 会 `exec format error`，反之亦然。
-> 本项目是**本地构建**，`docker compose up -d --build` 天然产出本机架构，不需要 `--platform`；
-> 只有搬别人导出的镜像才要留意。`files/` 是纯 JSON（音频标签缓存也是纯 JS 读的），**跨架构可以直接搬**。
+> **两边镜像不能混用**：ARM 上 `docker save` 出来的镜像 `load` 到 x86 会 `exec format error`，反之亦然；
+> Docker Hub 那份现成镜像只含 `amd64`，ARM 机器拉下来同样起不来。本地构建天然产出本机架构，
+> 不需要 `--platform`。`files/` 是纯 JSON（音频标签缓存也是纯 JS 读的），**跨架构可以直接搬**。
 
 1. **一台能跑 Docker 的机器**，与设备同一局域网。
    - **x86**：NAS（群晖 Container Manager / 飞牛 / 威联通 / 绿联）、PVE、N100 小主机、软路由、Windows/Mac 上的 Docker Desktop 都行；
@@ -201,7 +211,7 @@
      [`docs/Podroid部署教程_MyXiaoZhi_MediaServer与落雪.md`](docs/Podroid部署教程_MyXiaoZhi_MediaServer与落雪.md)，
      配套 compose 用 [`docs/docker-compose.podroid.yml`](docs/docker-compose.podroid.yml)。**x86 部署不需要这些。**
 2. **装落雪 lxserver**（第三节）—— 只有在线音乐需要，本地曲库 / 有声书 / 电台不受影响。
-3. 把 `MyXiaoZhi_MediaServer/` 整个目录拷到机器上，编辑 `docker-compose.yml` 里两个挂载（左边 = **宿主机**真实路径）：
+3. 把 `MyXiaoZhi_MediaServer/` 整个目录拷到机器上（**路线 A 只需要 compose 文件**，源码可以不拷），编辑 compose 里两个挂载（左边 = **宿主机**真实路径）：
 
    ```yaml
    - /volume1/music:/music                    # 群晖；飞牛 /vol1/...、威联通 /share/...、x86 小主机 /mnt/music
@@ -216,8 +226,23 @@
    | 普通 x86 Linux / PVE | `/mnt/music`、`/data/music` |
    | Windows Docker Desktop | `D:/Music`（先在 Settings → Resources → File sharing 里共享该盘），**别用 `\\NAS\share` 这类网络路径** |
 
-   > 也可以用 `.env` 覆盖，不改编 compose：`MUSIC_HOST=/mnt/music` / `ABL_HOST=/mnt/audiobook`。
+   > 也可以用 `.env` 覆盖，不改编 compose：`MUSIC_HOST=/mnt/music` / `ABL_HOST=/mnt/audiobook`；
+   > 路线 A 还可用 `MS_TAG=1.7.71` 切换镜像标签（默认 `1.7.71`，`latest` 同镜像）。
 4. 起容器（会占用 8100；如果上面还跑着旧的 `r1-music` / `mini-lx` 容器，先 `docker stop r1-music mini-lx && docker rm r1-music mini-lx`）：
+
+   **路线 A · 直接拉 Docker Hub 镜像（x86_64 推荐，不用构建）**
+
+   ```bash
+   cd /volume1/docker/MyXiaoZhi_MediaServer            # 换成你放 compose 的目录
+   docker compose -f docker-compose.hub.yml pull       # 拉 hintcnuie/myxiazhi-mediaserver:1.7.71
+   docker compose -f docker-compose.hub.yml up -d      # 直接起，不加 --build
+   ```
+
+   - 也可以把 `docker-compose.hub.yml` 复制成 `docker-compose.yml`，之后直接 `docker compose pull && docker compose up -d`。
+   - 群晖 Container Manager「项目」用 [`docs/docker-compose.synology.yml`](docs/docker-compose.synology.yml)（镜像 + 落雪一体，不用构建），逐步步骤见 [`docs/群晖DSM安装手册_MyXiaoZhi_MediaServer.md`](docs/群晖DSM安装手册_MyXiaoZhi_MediaServer.md)。
+   - 镜像拉不动（国内直连 Docker Hub 超时）：给 Docker 配镜像加速 / 代理，或从别的机器 `docker save` 后拷过来 `docker load`（群晖手册 §3 有详细做法）。
+
+   **路线 B · 本地构建（ARM 必需 / 改过源码时）**
 
    ```bash
    cd /volume1/docker/MyXiaoZhi_MediaServer     # 换成你放代码的目录
@@ -238,7 +263,7 @@
 
 > `files/` 是挂卷：音源配置、在线池、标签缓存、电台清单、播放记录都在里面，**容器重建不丢**。
 > 首次扫 1000+ 首本地歌要等一会儿，扫完自动缓存秒回；往机器里传了新歌就在 Web 点 `/reindex`。
-> 从旧版升级：因为目录名和 `container_name` 都变了，先在旧目录执行 `docker compose down`（只删容器，不动 `files/`），再到新目录 `up -d --build`。
+> 从旧版升级：因为目录名和 `container_name` 都变了，先在旧目录执行 `docker compose down`（只删容器，不动 `files/`），再到新目录 `up -d`（路线 A 先 `pull`）/ `up -d --build`（路线 B）。
 
 ---
 
@@ -341,7 +366,7 @@ Web 音源页还有「测一下」按钮，跑的就是 `/api/lx/selftest`，断
 > 构建参数：`WITH_FFMPEG=1` 装 ffmpeg（小智侧必需，约 60MB；只给 R1 用可改 `0`）；
 > `AP_MIRROR` / `NPM_REGISTRY` 可换 apk / npm 源 —— **只有 ARM（尤其 Podroid VM）首次构建需要**，
 > 那边要装 100 来个包，实测阿里云 + npmmirror 比官方源快一倍以上；**x86 上默认留空（官方源）就够快，不用传**。
-> 用法见 Podroid 部署教程 §6.2。
+> 用法见 Podroid 部署教程 §6.2。**走路线 A（Docker Hub 现成镜像）时不需要任何构建参数** —— 镜像里已经装好 ffmpeg 8.0.1。
 > 容器默认 `user: "0:0"`，因为 SSH 建的 `files/` 常是 root 属主，用 node 用户会写不进配置。
 
 ---
@@ -533,10 +558,19 @@ Web UI 改成落雪音乐风格的**移动端 / 桌面端自适应**（≥860px 
 >
 > **从旧版升级 / 更名**：v1.6.8 起目录与 `container_name` 改为 `MyXiaoZhi_MediaServer`。
 > 若 NAS 上原来以 `R1XiaoZhi_MediaServer` 部署过，先在旧目录执行 `docker compose down`
-> （只停容器，**不删 `files/`**），再到新目录 `docker compose up -d --build`，否则两个容器会抢
-> 8100 端口。也可以保留旧目录名、把 `container_name` 改回旧值，功能完全一致。
+> （只停容器，**不删 `files/`**），再到新目录执行 `docker compose up -d`（路线 A 先 `pull`）/
+> `docker compose up -d --build`（路线 B），否则两个容器会抢 8100 端口。
+> 也可以保留旧目录名、把 `container_name` 改回旧值，功能完全一致。
 
-改完代码部署：`docker compose up -d --build`。回归测试：
+改完代码部署：`docker compose up -d --build`。维护者发布新版 Docker Hub 镜像（x86_64 单架构、无 attestation，兼容群晖老版本 Docker）：
+
+```bash
+docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+  --build-arg WITH_FFMPEG=1 --build-arg AP_MIRROR=mirrors.aliyun.com --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
+  -t hintcnuie/myxiazhi-mediaserver:<版本号> -t hintcnuie/myxiazhi-mediaserver:latest --push .
+```
+
+回归测试：
 
 ```bash
 npm test                       # ab-cache.js + ap-play-args.js + ap-history.js（纯逻辑，不联网）

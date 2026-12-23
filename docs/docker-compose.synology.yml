@@ -1,0 +1,61 @@
+# 群晖 DSM 7 一体部署：MyXiaoZhi_MediaServer + 落雪音乐 lxserver（均为 Docker Hub 现成镜像，不用构建）
+#
+# 适用：群晖 DS920+（Intel Celeron J4125，x86_64）等 Intel/AMD 机型，DSM 7 + Container Manager。
+#       本文件与 docs/群晖DSM安装手册_MyXiaoZhi_MediaServer.md 配套使用。
+#
+# 放置位置：在群晖上建好共享文件夹 docker 后，把本文件放到
+#           /volume1/docker/myxiazhi-mediaserver/docker-compose.yml
+# 在 Container Manager「项目」里指向该目录即可（或者 SSH 进 NAS 执行 docker compose up -d）。
+#
+# 说明：
+#   · MyXiaoZhi_MediaServer = hintcnuie/myxiazhi-mediaserver:1.7.71（linux/amd64，已带 ffmpeg）
+#   · 落雪 lxserver         = xcq0607/lxserver:latest（三架构镜像，端口 9527）
+#   · 两个服务在同一个 compose 项目里，自动加入同一个网络，容器之间可用服务名互访：
+#     LX_ADDR=http://lxserver:9527  —— 不用查容器 IP，也不用写 NAS 的 LAN IP
+#   · 如果群晖上已经单独部署过落雪：删掉下面 lxserver 整个服务段和 r1-media 下的 depends_on，并把 LX_ADDR 改成落雪的实际地址
+#   · 不想要在线音乐（纯本地曲库 / 有声书 / 电台）：同样删掉 lxserver 段、depends_on 和 LX_ADDR 这一行
+services:
+  r1-media:
+    image: hintcnuie/myxiazhi-mediaserver:${MS_TAG:-1.7.71}
+    container_name: MyXiaoZhi_MediaServer
+    restart: unless-stopped
+    ports:
+      - "8100:8100"
+    volumes:
+      # 运行态账本：音源配置 / 在线池 / 标签缓存 / 电台清单 / 播放记录 / 在线书目缓存，不能删
+      - /volume1/docker/myxiazhi-mediaserver/files:/app/files
+      # 本地音乐库：改成你群晖上实际的共享文件夹路径（File Station 里看到的目录）
+      - /volume1/music:/music
+      # 本地有声书库：只放有声书；没有这个目录就先在群晖建共享文件夹 audiobook（或改路径）
+      - /volume1/audiobook:/audiobook
+    environment:
+      - TZ=Asia/Shanghai
+      - MUSIC_DIR=/music
+      - ABL_DIR=/audiobook
+      - RADIOS_FILE=/app/files/radios.json
+      # 落雪地址：同项目服务名（env 优先于 files/my_lx）
+      - LX_ADDR=http://lxserver:9527
+      # ---------------- AlphaPi（小智）兼容层 ----------------
+      # auto=按 UA / ?dev=ap / /ap/ 前缀识别；on=全部转码；off=退回纯 R1
+      - AP_TRANSCODE=auto
+      - AP_RATE=24000
+      - AP_BITS=8
+      - AP_CH=1
+      # 音量偏小可开：- AP_GAIN_DB=3
+    # 群晖上 files/ 多为 root 属主，与官方 compose 一致用 root 跑，避免配置写不进
+    user: "0:0"
+    depends_on:
+      - lxserver
+
+  lxserver:
+    image: xcq0607/lxserver:latest
+    container_name: lxserver
+    restart: unless-stopped
+    ports:
+      - "9527:9527"
+    volumes:
+      - /volume1/docker/lxserver/data:/server/data
+      - /volume1/docker/lxserver/logs:/server/logs
+      - /volume1/docker/lxserver/cache:/server/cache
+    environment:
+      - TZ=Asia/Shanghai
