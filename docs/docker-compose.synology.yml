@@ -8,7 +8,7 @@
 # 在 Container Manager「项目」里指向该目录即可（或者 SSH 进 NAS 执行 docker compose up -d）。
 #
 # 说明：
-#   · MyXiaoZhi_MediaServer = hintcnuie/myxiazhi-mediaserver:1.7.71（linux/amd64，已带 ffmpeg）
+#   · MyXiaoZhi_MediaServer = hintcnuie/myxiazhi-mediaserver:1.7.71（多架构 linux/amd64 + linux/arm64，已带 ffmpeg；群晖自动按本机架构取层）
 #   · 落雪 lxserver         = xcq0607/lxserver:latest（三架构镜像，端口 9527）
 #   · 两个服务在同一个 compose 项目里，自动加入同一个网络，容器之间可用服务名互访：
 #     LX_ADDR=http://lxserver:9527  —— 不用查容器 IP，也不用写 NAS 的 LAN IP

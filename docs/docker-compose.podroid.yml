@@ -10,6 +10,10 @@
 #   docker compose up -d --build
 #
 # 升级旧部署时，先把旧目录的 files/ 整个复制过来（配置 / 电台 / 播放记录都在里面）。
+#
+# 提示：Docker Hub 现已发布 arm64 镜像（hintcnuie/myxiazhi-mediaserver:1.7.71，多架构索引自动选 arm64 层）。
+#       不想在 VM 里本地构建时，可删掉 r1-media 的 build 段、把 image 改成
+#       image: hintcnuie/myxiazhi-mediaserver:1.7.71，然后 docker compose pull && docker compose up -d。
 services:
   r1-media:
     build:

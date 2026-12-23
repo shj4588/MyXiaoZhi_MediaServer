@@ -44,8 +44,9 @@
 
 **三个最容易踩的坑，先记住：**
 
-1. **镜像只支持 x86_64（amd64）**。DS920+ 的 Intel Celeron J4125 正好是 x86_64，直接可用（拉取时群晖自动按 `linux/amd64` 取层）；
-   非 Intel 的 ARM 群晖（如 DS223 这类 ARM 机型）没有现成镜像，要改用源码本地构建，不适用本手册。
+1. **镜像按架构自动选层**：Docker Hub 的 `hintcnuie/myxiazhi-mediaserver:1.7.71` / `latest` 是**多架构索引**（`linux/amd64` + `linux/arm64`），
+   群晖拉取时会自动取对应架构。本文参照的 DS920+（Intel Celeron J4125）取 `linux/amd64`；ARM64 群晖（如 DS223）取 `linux/arm64`，
+   路径/操作一致，只是 CPU 不同；仅 32 位 ARM（armv7）群晖没有现成镜像，要改用源码本地构建。
 2. **`files/` 目录必须挂到 `/app/files` 且不能删**：音源配置、在线池、本地标签缓存、电台清单、播放记录、在线书目缓存全在里面，容器重建不丢靠的就是它。
 3. **设备填的是群晖的局域网 IP**（`http://<NAS IP>:8100`），不是 `localhost`、也不是 QuickConnect 域名；设备与 NAS 要在同一个网段。
 
@@ -102,7 +103,7 @@ df -h        # 确认你的存储空间挂载点是 /volume1 还是 /volume2
 
 | 镜像 | 标签 | 架构 | 说明 |
 |---|---|---|---|
-| `hintcnuie/myxiazhi-mediaserver` | `1.7.71`（=`latest`） | `linux/amd64` | v1.7.71，已内置 ffmpeg 8.0.1（小智 8bit/24k 转码必需） |
+| `hintcnuie/myxiazhi-mediaserver` | `1.7.71`（=`latest`） | `linux/amd64` + `linux/arm64`（多架构索引） | v1.7.71，已内置 ffmpeg 8.0.1（小智 8bit/24k 转码必需）；群晖自动按本机 CPU 取对应层 |
 | `xcq0607/lxserver` | `latest` | amd64 / arm64 / armv7 | 落雪取链服务端 |
 
 ![Docker Hub 仓库页面：hintcnuie/myxiazhi-mediaserver 已发布 1.7.71 与 latest 两个标签](images/dockerhub-repo.png)
@@ -111,8 +112,8 @@ df -h        # 确认你的存储空间挂载点是 /volume1 还是 /volume2
 
 1. 打开 **Container Manager** → 左侧 **注册表**。
 2. 搜索框输入 `hintcnuie/myxiazhi-mediaserver` → 选中搜索结果 → 点 **下载**。
-3. 标签选择 **`1.7.71`**（想跟最新就选 `latest`，当前两者同一份镜像，digest 都是 `sha256:5f652414…`）→ 确定。
-4. 等它下载完，切到左侧 **映像**，能看到 `hintcnuie/myxiazhi-mediaserver` 占用约三百多 MB 即成功。
+3. 标签选择 **`1.7.71`**（想跟最新就选 `latest`，当前两者指向同一个多架构索引；群晖会自动选择本机架构的层）→ 确定。
+4. 等它下载完，切到左侧 **映像**，能看到 `hintcnuie/myxiazhi-mediaserver` 占用数百 MB 即成功（x86 约 386 MB）。
 5. 同样在注册表里搜 `xcq0607/lxserver` → 下载 `latest`。
 
 > **搜不到 / 下载超时**（群晖直连 Docker Hub 不稳定）：Container Manager → 注册表 → **设置** 里配置注册表镜像 / 代理（不同 DSM 小版本菜单名略有差异），
@@ -128,10 +129,10 @@ sudo docker images | grep -E 'myxiazhi|lxserver'
 
 ### 方法 C：离线导入（NAS 完全连不上外网时）
 
-在一台能联网的 x86_64 电脑上：
+在一台能联网、且**与群晖同架构**的电脑上（Intel/AMD 群晖用 x86_64 电脑，ARM64 群晖用 arm64 电脑；跨架构时先 `docker pull --platform linux/amd64` 或 `--platform linux/arm64` 再 save）：
 
 ```bash
-docker pull hintcnuie/myxiazhi-mediaserver:1.7.71
+docker pull --platform linux/amd64 hintcnuie/myxiazhi-mediaserver:1.7.71
 docker save hintcnuie/myxiazhi-mediaserver:1.7.71 | gzip > myxiazhi-mediaserver-1.7.71-amd64.tar.gz
 ```
 
@@ -140,7 +141,9 @@ docker save hintcnuie/myxiazhi-mediaserver:1.7.71 | gzip > myxiazhi-mediaserver-
 - Container Manager → **映像** → **新增** → **从文件添加** → 选这个 tar.gz → 完成；
 - 或 SSH：`sudo docker load -i /volume1/<上传路径>/myxiazhi-mediaserver-1.7.71-amd64.tar.gz`
 
-> 该镜像是 `linux/amd64` 单架构（x86_64 实机构建、x86_64 机器上冒烟验证过），所以 `docker save` / `load` 搬到 Intel 群晖不会出现架构不匹配。
+> Docker Hub 提供 `linux/amd64` + `linux/arm64` 多架构索引；在线 `docker pull` 会自动选层，不会不匹配。
+> 但离线 `docker save` 只导出本机当前架构（上例 `--platform linux/amd64` 导出的就是 x86_64 清单），
+> 搬到 Intel 群晖（DS920+ 的 J4125 是 x86_64）正好匹配；ARM64 群晖请把 `--platform` 和文件名里的 `amd64` 换成 `arm64`。
 
 ---
 
@@ -368,7 +371,7 @@ cp -a /volume1/docker/<旧目录>/files/. /volume1/docker/myxiazhi-mediaserver/f
 | 现象 | 原因 / 处理 |
 |---|---|
 | 注册表搜索不到 `hintcnuie/myxiazhi-mediaserver` / 下载卡住超时 | 群晖直连 Docker Hub 不通：配注册表镜像 / 代理，或按 §3 方法 C 在电脑上 `docker save` 后导入 |
-| 容器反复重启，日志 `exec format error` | 拉错架构或这台群晖不是 x86_64。本镜像仅 `linux/amd64`（DS920+ 的 J4125 是 x86_64，正常）；ARM 机型改用源码构建 |
+| 容器反复重启，日志 `exec format error` | 镜像架构与本机 CPU 不匹配：在线拉取会自动选层一般不会出现；多半是离线 `docker save` / `load` 用了别的架构 tar。确认群晖 CPU 架构（DS920+ 的 J4125 是 `amd64`），用 `docker pull --platform linux/amd64` 重新导出导入；仅 32 位 ARM（armv7）群晖没有现成镜像，需源码构建 |
 | 启动报端口被占用 (`address already in use`) | 8100 或 9527 被旧容器占了。Container Manager → 容器，停掉 `r1-music` / `mini-lx` / 旧的 `lxserver`；SSH `sudo ss -tlnp \| grep -E '8100\|9527'` 查占用 |
 | 容器 Running 但一直不是 healthy | 等 1~2 分钟（HEALTHCHECK 30s/次）；还不行看 `sudo docker logs MyXiaoZhi_MediaServer`。健康检查只打 `http://127.0.0.1:8100/api/health` |
 | 改了音源/开关没保存，或重启后配置丢 | 没挂 `files/` 或目录不可写：compose 必须有 `/volume1/docker/myxiazhi-mediaserver/files:/app/files` 且 `user: "0:0"`；`ls -ld .../files` 确认目录存在 |
@@ -395,7 +398,7 @@ cp -a /volume1/docker/<旧目录>/files/. /volume1/docker/myxiazhi-mediaserver/f
 | CPU | Intel Celeron J4125（4 核，x86_64 / amd64） |
 | 系统版本 | DSM 7.4.1-90080 Update 2 |
 | 容器套件 | Container Manager（Docker 引擎 + Compose v2） |
-| 架构匹配 | 本机为 `amd64`，Docker Hub 镜像 `hintcnuie/myxiazhi-mediaserver`（`linux/amd64`）原生运行，无需模拟 / 转译 |
-| 已验证镜像 | `hintcnuie/myxiazhi-mediaserver:1.7.71`（=`latest`，digest `sha256:5f65241486c78b9830636afb1cd5772d8e9d123b1867552f7803ecdbc6bbd936`） |
+| 架构匹配 | 本机为 `amd64`；Docker Hub 镜像 `hintcnuie/myxiazhi-mediaserver` 为 `linux/amd64` + `linux/arm64` 多架构索引，本机自动取 `linux/amd64` 原生运行，无需模拟 / 转译 |
+| 已验证镜像 | `hintcnuie/myxiazhi-mediaserver:1.7.71`（=`latest`，多架构索引 digest `sha256:34ba6a2719eea9d27288b355c55f7367fbd43ed966b86c1842901d173b9684ae`；amd64 清单 `sha256:5f652414…`，arm64 清单 `sha256:6afbc3e4…`） |
 
 镜像内已冒烟验证的项目（与本章 §6.1 对齐）：`/api/health` 返回 `ver=1.7.71`、`ap.ok=true`；`/api/ap/selftest` 输出 `36000/36000` 字节；Web 控制台首页 200；`/ap/index.json` 正常返回小智曲库；容器内 Node `v20.20.2` + ffmpeg `8.0.1`。
