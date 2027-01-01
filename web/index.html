@@ -3756,6 +3756,10 @@ loadLib(false);
     if (p && d) p.textContent = d.className.indexOf('on') >= 0 ? '● 在线' : '● 离线';
   }
   tick(); setInterval(tick, 5000);
+  /* ★ 1.7.82：顶栏落雪状态灯轮询 —— loadLx 原来只在进「音源」页时刷一次，
+     重启容器后服务端会自动自检（开机 12s / 状态查询触发），这里每 60s 拉一次
+     /api/lx，状态灯不用重进页面就能变绿。loadLx 是顶层函数，跨段可调。 */
+  if (typeof loadLx === 'function') { loadLx(); setInterval(loadLx, 60000); }
   /* 便于直达/验证：?tab=shelf 等价于点一下对应主导航 */
   var qt = /[?&]tab=([a-z]+)/.exec(location.search);
   if (qt) { var et = document.querySelector('.tab[data-t="' + qt[1] + '"]'); if (et) et.click(); }

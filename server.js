@@ -376,7 +376,7 @@ const PORT = pIdx > -1 ? parseInt(argv[pIdx + 1], 10) : 8099;
 //   · srcFromUrl 书名兜底从「双向包含」收紧为**全等**（歌名包含书名的误判源头）。
 //   · /v1/pos：kind=song 时把误标的 online_program / local_program 纠正成对应的
 //     *_music —— kind 是设备解析歌单时的语义真值，行标签跟着 kind 走。
-const MS_VER = '1.7.76';
+const MS_VER = '1.7.82';
 
 // 1.7.39（2026-11-18）：**修「播放记录在几集之间来回跳」**
 //   现象：R1 在听「遮天 第4集」，播放记录却每 14 秒来回刷「第1集」和「第4集」两条，
@@ -763,6 +763,17 @@ function lxOk() { lxFailAt.t = 0; lxFailAt.n = 0; lxFailAt.probeAt = 0; }
 const lxLast = { ok: 0, bad: 0, badErr: '' };
 const lxMarkOk = () => { lxLast.ok = Date.now(); };
 const lxMarkBad = err => { lxLast.bad = Date.now(); lxLast.badErr = String(err || '').slice(0, 120); };
+// ★ 1.7.82：后台自检闸 —— 容器重启后 lxLast 归零，状态灯只会显示「还没成功取过链」，
+//   要专门去音源页点「测一下」才变绿。现在开机 / 状态查询时自动补跑一次五步自检
+//   （10 分钟最多一次，配置了落雪才跑），状态灯重启后自己到位。
+const lxAuto = { t: 0 };
+const lxAutoTest = (why) => {
+  if (!lxrelay.base()) return;
+  if (Date.now() - lxAuto.t < 600000) return;
+  lxAuto.t = Date.now();
+  lxSelfTest().then(r => console.log('[lx] 后台自检(' + why + '):', r.msg))
+             .catch(e => console.log('[lx] 后台自检失败(' + why + '):', String((e && e.message) || e).slice(0, 90)));
+};
 
 /**
  * 取链失败的人话分类（1.1.0）。以前四种完全不同的故障共用一句
@@ -5536,6 +5547,9 @@ const server = http.createServer(async (req, res) => {
         const test = await lxSelfTest();
         return send(res, { ok: true, base: b, user: u, token: tk ? 'set' : '', probe, test });
       }
+      // ★ 1.7.82：进程里还没有真实成败记录时，后台补一次自检（有 10 分钟闸），
+      //   重启后第一次开页面状态灯就能自己变绿，不用专门点「测一下」。
+      if (!lxLast.ok && !lxLast.bad) lxAutoTest('状态查询');
       const a = lxrelay.auth();
       return send(res, {
         ver: MS_VER,
@@ -6750,6 +6764,9 @@ server.on('error', e => {
 if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => {
   console.log('[mini-lx] Web UI  http://localhost:' + PORT + '  (v' + MS_VER + ')');
+  // ★ 1.7.82：开机 12 秒后（等网络就绪）自动跑一次落雪五步自检 —— 重启后顶栏
+  //   状态灯自动显示真实链路状态（通了变绿、断了记 lastBad 显示断点），不用去点「测一下」。
+  setTimeout(() => { if (!lxLast.ok && !lxLast.bad) lxAutoTest('开机'); }, 12000);
   /* ★ v1.7.49：降档转码缓存初始化。
      缓存放 files 子目录（files 已经是宿主机挂载 ⇒ 容器重建不丢），
      不为它单独改 compose —— 那套 Podroid 版 compose 一动就踩外网/挂载的坑。
