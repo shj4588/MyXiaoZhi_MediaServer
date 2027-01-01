@@ -670,6 +670,12 @@ async function serve(req, res, o) {
     const seekSec = from > 0 && bps > 0 ? from / bps : 0;
     live = await startLive(abs, rel, prof, tag, key, from, seekSec);
     if (!live) {
+      /* ★ v1.7.75：在线源时 abs 是 CDN 直链（不是本地路径），sendFile 对它无效。
+         调用方给 fallback 就交给它按老路子流式转发，保证「转不起来还能播」。 */
+      if (typeof o.fallback === 'function') {
+        try { o.fallback(); } catch { /* ignore */ }
+        return 'fail';
+      }
       // 起不来转码 ⇒ 退回直发源文件（至少还有一次机会）
       try { if (sendFile) sendFile(res, req, abs, o.ct || 'audio/flac', o.onCommit); } catch { /* ignore */ }
       return 'fail';

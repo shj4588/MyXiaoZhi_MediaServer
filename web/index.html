@@ -90,6 +90,15 @@ select option{background:#111a24;color:var(--tx)}
 .li.cur .tx .a{color:var(--ac);font-weight:600}
 .li .plus{flex:none;font-size:16px;color:var(--tx3);padding:0 6px;line-height:1}
 .li .plus:active{color:var(--ac)}
+/* v1.7.74 电台：单条编辑按钮 + 行内编辑表单 + 上传面板 */
+.li .edt{flex:none;font-size:14px;color:var(--tx3);padding:0 5px;line-height:1}
+.li .edt:active{color:var(--ac)}
+.li.redit{display:flex;flex-wrap:wrap;gap:6px;cursor:default;background:rgba(34,211,238,.07)}
+.li.redit input{flex:1 1 42%;min-width:0;padding:7px 9px;font-size:12px;border-radius:10px}
+.li.redit .btn{padding:7px 10px;font-size:12px}
+.imp{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2);font-size:12px;color:var(--tx2)}
+.imp .btns{margin-top:8px}
+.imp b{color:var(--ac)}
 .scroll{max-height:52vh;overflow-y:auto;margin:0 -6px;padding:0 6px;-webkit-overflow-scrolling:touch}
 .scroll::-webkit-scrollbar{width:4px}
 .scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:9px}
@@ -301,34 +310,33 @@ input[type=range]{flex:1;accent-color:var(--ac)}
 .li .d{flex:none;font-size:11px;color:var(--tx3);font-variant-numeric:tabular-nums;padding-left:8px}
 
 /* ---------- v1.7.1 桌面形态：左侧导航 + 内容区（≥900px，落雪骨架） ---------- */
-@media (min-width:900px){
-  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-  .wrap{display:flex;gap:24px;max-width:1240px;align-items:flex-start;padding:0 26px}
-  .side{position:sticky;top:0;margin:0;width:210px;flex:none;padding:26px 0 0;
+/* 桌面宽屏规则已改由皮肤层 body.wide 驱动（JS 按屏宽 + 手动开关切换） */
+body.wide{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+body.wide .wrap{display:flex;gap:24px;max-width:1240px;align-items:flex-start;padding:0 26px}
+body.wide .side{position:sticky;top:0;margin:0;width:210px;flex:none;padding:26px 0 0;
     background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:none}
-  .main{flex:1;min-width:0;padding-top:26px}
-  .tabs{flex-direction:column;gap:4px;margin-top:20px}
-  .tab{flex:none;text-align:left;padding:11px 14px;border-radius:12px;font-size:14px;
+body.wide .main{flex:1;min-width:0;padding-top:26px}
+body.wide .tabs{flex-direction:column;gap:4px;margin-top:20px}
+body.wide .tab{flex:none;text-align:left;padding:11px 14px;border-radius:12px;font-size:14px;
     border-color:transparent;background:transparent;display:flex;align-items:center;gap:10px}
-  .tab:hover{background:var(--card2);color:var(--tx)}
-  .tab.on{background:linear-gradient(135deg,rgba(34,211,238,.16),rgba(129,140,248,.16));
+body.wide .tab:hover{background:var(--card2);color:var(--tx)}
+body.wide .tab.on{background:linear-gradient(135deg,rgba(34,211,238,.16),rgba(129,140,248,.16));
     border-color:rgba(34,211,238,.35);color:var(--tx);font-weight:600}
-  .tab .ti{display:inline;width:20px;text-align:center}
-  .sub{flex-direction:column;gap:6px;margin-top:20px}
-  .card{padding:20px 22px;border-radius:22px}
-  .scroll{max-height:none;margin:0;padding:0}   /* 桌面整页滚动，块头吸顶照常工作 */
-  .li:hover{background:rgba(255,255,255,.06)}
-  /* 播放条三分区：左曲目 / 中进度 / 右音量（LX 同款） */
-  .pbin{display:grid;grid-template-columns:minmax(190px,1fr) minmax(0,2.4fr) minmax(180px,1fr);
+body.wide .tab .ti{display:inline;width:20px;text-align:center}
+body.wide .sub{flex-direction:column;gap:6px;margin-top:20px}
+body.wide .card{padding:20px 22px;border-radius:22px}
+body.wide .scroll{max-height:none;margin:0;padding:0}
+body.wide .li:hover{background:rgba(255,255,255,.06)}
+body.wide .pbin{display:grid;grid-template-columns:minmax(190px,1fr) minmax(0,2.4fr) minmax(180px,1fr);
     gap:22px;align-items:center;max-width:none}
-  .pbC{min-width:0}
-  .pbC .bar{margin-top:0;max-width:none}
-  .pbC .trow{margin-top:4px;max-width:none}
-  .pbR{display:flex;justify-content:flex-end}
-  .pbR .vol{margin-top:0;max-width:none}
-  .msg{max-width:none}
-  .shelf{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
-}
+body.wide .pbC{min-width:0}
+body.wide .pbC .bar{margin-top:0;max-width:none}
+body.wide .pbC .trow{margin-top:4px;max-width:none}
+body.wide .pbR{display:flex;justify-content:flex-end}
+body.wide .pbR .vol{margin-top:0;max-width:none}
+body.wide .msg{max-width:none}
+body.wide .shelf{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+
   /* ================= v1.7.38 设备分组 ================= */
   .grpNew{display:flex;gap:8px;margin-top:10px;align-items:center}
   .grpNew input{flex:1;background:rgba(255,255,255,.05);border:1px solid var(--line);
@@ -357,9 +365,199 @@ input[type=range]{flex:1;accent-color:var(--ac)}
   .devRow .devx{font-style:normal;flex:none;width:24px;height:24px;line-height:22px;text-align:center;
     border-radius:50%;border:1px solid var(--line);color:var(--tx3);cursor:pointer;font-size:12px}
   .devRow .devx:hover{color:var(--err);border-color:var(--err);background:rgba(248,113,113,.1)}
+/* ===== v1.7.76 / pl-1.6.183 皮肤层：极光玻璃 + 日/夜 + 宽屏（参考 IPTV Studio） ===== */
+/* 日间：同一套变量换浅色值，业务样式一行不动；硬编码的深色底在这里逐条盖掉 */
+body.light{
+  --bg:#eef4f7; --card:rgba(255,255,255,.62); --card2:rgba(255,255,255,.86);
+  --line:rgba(20,55,80,.14); --tx:#16232f; --tx2:#4c6274; --tx3:#7c93a6;
+  --ac:#0e7490; --ac2:#6366f1; --ok:#059669; --warn:#c2740a; --err:#dc2626;
+  --grad:linear-gradient(135deg,#0891b2,#6366f1);
+}
+body.light{background:radial-gradient(circle at 15% 12%,#e9f5f2 0%,#daebe8 44%,#c8dde0 100%);
+  transition:background .45s,color .45s}
+body.light::before,body.light::after{display:none}  /* 日间不要边缘光斑，避免裁剪出硬色带 */
+body.light .card,.light .glass{box-shadow:0 16px 42px -18px rgba(20,60,80,.28),0 0 1px 1px rgba(255,255,255,.7) inset}
+/* 极光流体背景（参考 IPTV Studio 的 aurora / blob） */
+.aurora{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none;filter:blur(70px);opacity:.5}
+body.light .aurora{display:none}
+.blob{position:absolute;border-radius:50%;mix-blend-mode:screen;
+  animation:aurFloat1 24s cubic-bezier(.16,1,.3,1) infinite alternate}
+.b1{width:46vw;height:46vw;left:-8vw;top:-10vw;background:radial-gradient(circle,#4a90e2,transparent 70%)}
+.b2{width:40vw;height:40vw;right:-6vw;top:6vh;background:radial-gradient(circle,#50e3c2,transparent 70%);animation-delay:-6s;animation-name:aurFloat2}
+.b3{width:38vw;height:38vw;left:24vw;bottom:-14vw;background:radial-gradient(circle,#b8e986,transparent 70%);animation-delay:-11s}
+.b4{width:30vw;height:30vw;right:14vw;bottom:-8vw;background:radial-gradient(circle,#818cf8,transparent 70%);animation-delay:-16s;animation-name:aurFloat2}
+body.light .blob{mix-blend-mode:multiply;opacity:.42}
+body.dark .blob{mix-blend-mode:screen;opacity:.62}
+@keyframes aurFloat1{from{transform:translate(0,0) scale(1)}to{transform:translate(6vw,5vh) scale(1.15)}}
+@keyframes aurFloat2{from{transform:translate(0,0) scale(1.1)}to{transform:translate(-7vw,-4vh) scale(.95)}}
+@media(prefers-reduced-motion:reduce){.blob{animation:none}}
+/* 皮肤按钮：日/夜 + 宽屏 */
+.ui-ctl{display:flex;gap:6px;align-items:center;flex:none}
+.skin-btn{height:32px;min-width:32px;padding:0 8px;border-radius:10px;border:1px solid var(--line);
+  background:var(--card2);color:var(--tx);cursor:pointer;font-size:14px;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;
+  transition:transform .25s,background .25s}
+.skin-btn:hover{transform:translateY(-2px);background:var(--card)}
+.skin-btn.wide-btn{font-size:11.5px;font-weight:600}
+body.light .skin-btn{box-shadow:0 3px 10px -5px rgba(20,60,80,.5)}
+/* device / player 双版本号徽标 */
+.skin-ver{font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--tx2);
+  background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:4px 10px;
+  margin-top:8px;display:inline-block;cursor:default;word-break:break-all}
+.skin-ver:hover{color:var(--ac)}
+
+/* ---- 8100 页面特有：亮色覆盖 + body.wide 宽屏强化 ---- */
+body.light .side{background:rgba(255,255,255,.70)}
+body.light input[type=text],body.light input[type=password],body.light input[type=number],body.light select,
+body.light .badd input,body.light .pager input[type=number]{
+  background:rgba(255,255,255,.76);border-color:var(--line);color:var(--tx)}
+body.light select option{background:#fff;color:var(--tx)}
+body.light .tpk{background:#fff;box-shadow:0 24px 60px rgba(20,50,70,.20)}
+body.light .pb{background:rgba(255,255,255,.88)}
+body.light .bh{background:rgba(247,251,252,.97)}
+body.light .pg-btn,body.light .chip,body.light .grpNew input,body.light .grpAdd select{background:rgba(255,255,255,.72)}
+body.light .blk{background:rgba(255,255,255,.30)}
+body.light .bar{background:rgba(20,55,80,.12)}
+body.light .li:active,body.light .li:hover,body.light .tpr:active,body.light .bh:active{background:rgba(14,116,144,.09)}
+body.light .tab.on,body.light .btn.on{background:linear-gradient(135deg,rgba(8,145,178,.16),rgba(99,102,241,.16))}
+body.light .scroll::-webkit-scrollbar-thumb,body.light .progbox::-webkit-scrollbar-thumb{background:rgba(20,55,80,.22)}
+body.wide .wrap{max-width:1500px;gap:28px;padding:0 30px}
+body.wide .side{width:230px;padding-top:30px}
+body.wide .main{padding-top:30px}
+body.wide .card{padding:22px 26px;border-radius:22px}
+body.wide .pbin{grid-template-columns:minmax(190px,1fr) minmax(0,2.6fr) minmax(180px,1fr)}
+body.wide .shelf{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+/* 窄视口即使手动强制宽屏也不横向溢出（修「白天模式边缘裁剪」）：退回手机单列 */
+@media(max-width:900px){
+  body.wide .wrap{display:block;max-width:520px;padding:0 14px}
+  body.wide .side{position:sticky;top:0;width:auto;margin:0 -14px 12px;flex:none;
+    padding:calc(12px + env(safe-area-inset-top)) 16px 10px;
+    background:var(--card2);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    border-bottom:1px solid var(--line)}
+  body.light.wide .side{background:rgba(255,255,255,.70)}
+  body.wide .main{padding-top:0}
+  body.wide .tabs{flex-direction:row;gap:6px;margin-top:10px}
+  body.wide .tab{flex:1;text-align:center;padding:8px 0;border-radius:11px;font-size:13px;
+    border:1px solid var(--line);background:var(--card2);display:block}
+  body.wide .tab .ti{display:none}
+  body.wide .sub{flex-direction:row;gap:8px;margin-top:8px}
+  body.wide .card{padding:15px;border-radius:20px}
+  body.wide .pbin{display:block}
+  body.wide .pbC .bar,body.wide .pbC .trow,body.wide .pbR .vol,body.wide .msg{
+    max-width:520px;margin-left:auto;margin-right:auto}
+  body.wide .shelf{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
+/* ---- 参考 IPTV Studio：日间玻璃质感对齐 ---- */
+body.light{
+  --card:rgba(255,255,255,.48); --card2:rgba(255,255,255,.72);
+  background:radial-gradient(circle at 15% 12%,#e3f0eb 0%,#d3e6df 45%,#bcd6cf 100%);
+}
+body.light .card{border-color:rgba(255,255,255,.78);
+  box-shadow:0 20px 50px -14px rgba(20,60,50,.20),0 0 1px 1px rgba(255,255,255,.75) inset}
+body.light .btn.pri{color:#fff}
+body.light .skin-btn{border-color:rgba(255,255,255,.8)}
+body.light .skin-ver{border-color:rgba(255,255,255,.8)}
+
+/* ---- 参考 IPTV Studio：宽屏 = 左侧玻璃导航卡 + 顶部顶栏 + 内容区 ---- */
+body.wide .side{display:flex;flex-direction:column;min-height:calc(100vh - 116px);
+  margin:20px 0 0;padding:20px 14px;border-radius:22px;
+  background:var(--card);border:1px solid var(--line);
+  backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);
+  box-shadow:0 20px 50px -14px rgba(20,60,50,.22),0 0 1px 1px rgba(255,255,255,.5) inset}
+body.light.wide .side{border-color:rgba(255,255,255,.78)}
+body.wide .lg{padding:2px 6px 18px}
+body.wide .lg-ic{width:42px;height:42px;border-radius:14px;font-size:22px}
+body.wide .lg-tx b{font-size:16px}
+body.wide .tabs{margin-top:6px}
+body.wide .tab{border-radius:13px}
+body.light .tab.on{background:linear-gradient(135deg,rgba(16,163,127,.18),rgba(26,188,156,.14));
+  color:#0c8567;border-color:rgba(16,163,127,.35)}
+body.wide .sub{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);gap:6px}
+body.wide .ui-ctl{margin-top:10px}
+body.wide .main{padding-top:20px}
+/* 顶栏（仅宽屏显示） */
+.skin-topbar{display:none}
+body.wide .skin-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 18px;margin-bottom:16px;border-radius:18px;
+  background:var(--card);border:1px solid var(--line);
+  backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);
+  box-shadow:0 14px 36px -18px rgba(20,60,50,.30),0 0 1px 1px rgba(255,255,255,.5) inset}
+body.light.wide .skin-topbar{border-color:rgba(255,255,255,.78)}
+.skin-topbar .st-l{display:flex;align-items:center;gap:12px;min-width:0}
+.skin-topbar h1{font-size:19px;font-weight:700;margin:0;white-space:nowrap;color:var(--tx)}
+.st-pill{font-size:11px;font-weight:700;padding:4px 11px;border-radius:99px;
+  background:var(--card2);border:1px solid var(--line);color:var(--tx2);white-space:nowrap}
+.st-btn{font-size:12.5px;font-weight:650;padding:8px 14px;border-radius:11px;
+  border:1px solid var(--line);background:var(--card2);color:var(--tx);cursor:pointer;white-space:nowrap}
+.st-btn:hover{color:var(--ac)}
+/* 窄视口：顶栏收起、侧栏回手机吸顶条（与前面防溢出规则同一口径） */
+@media(max-width:900px){
+  /* 导航改可横向滑动胶囊条（参考 IPTV Studio 窄屏做法），不再撑宽侧栏 */
+  body.wide .tabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none}
+  body.wide .tabs::-webkit-scrollbar{display:none}
+  body.wide .tab{flex:0 0 auto;min-width:0;white-space:nowrap;padding:8px 13px;font-size:12.5px}
+  body.wide .sub{flex-wrap:wrap}
+  body.wide .main,body.wide .card,body.wide .srch{max-width:100%}
+  body.wide .skin-topbar{display:none}
+  body.wide .side{display:block;min-height:auto;box-shadow:none;
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+  body.wide .lg{padding:0}
+  body.wide .lg-ic{width:30px;height:30px;border-radius:9px;font-size:17px}
+  body.wide .lg-tx b{font-size:15px}
+  body.wide .sub{margin-top:8px;padding-top:0;border-top:0;flex-direction:row}
+  body.wide .ui-ctl{margin-top:8px}
+}
+/* ---- 窄屏圆角统一：不再有「卡片圆、吸顶条/底栏直」的混搭 ---- */
+@media(max-width:900px){
+  .side,body.wide .side{position:sticky;top:10px;margin:10px 0 12px;padding:12px 14px;
+    border-radius:18px;border:1px solid var(--line);background:var(--card2);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    box-shadow:0 10px 30px -18px rgba(20,60,50,.35);
+    display:block;min-height:auto}
+  body.light .side,body.light.wide .side{background:rgba(255,255,255,.70);
+    border-color:rgba(255,255,255,.80)}
+  .lg,body.wide .lg{padding:0}
+  .lg-ic,body.wide .lg-ic{width:34px;height:34px;border-radius:11px;font-size:19px}
+  .pb{border-radius:18px 18px 0 0}
+}
+/* ---- 日间封面配色（用户「这封面配色是不是也改下好」）：青绿浅色系，跟玻璃卡同调 ---- */
+body.light .bkc .cv,body.light .det .cv{
+  background:linear-gradient(140deg,#d3f0e6,#b9e0d6 58%,#d5ddf2);
+  color:rgba(12,80,66,.72);text-shadow:0 2px 12px rgba(255,255,255,.65)}
+body.light .bkc .cvg,body.light .det .cvg{
+  background:radial-gradient(120px 120px at 75% 20%,rgba(16,163,127,.18),transparent 70%),
+             radial-gradient(140px 140px at 25% 85%,rgba(99,102,241,.14),transparent 70%)}
+body.light .bkc .cv,body.light .det .cv{border-color:rgba(255,255,255,.85)}
+body.light .bkc .bop span{background:rgba(255,255,255,.86);color:var(--tx2);
+  border-color:rgba(20,55,80,.14)}
+body.light .bkc .cvg + span,body.light .det .cvg + span{filter:drop-shadow(0 2px 4px rgba(255,255,255,.7))}
+/* ---- 参考 Solara：青绿主色 + Apple 拟态玻璃材质（tokens/theme.css 同款色板） ---- */
+body.dark{--ac:#34d1b6;--ac2:#28a992;--grad:linear-gradient(135deg,#34d1b6,#28a992);
+  background:radial-gradient(circle at 20% 20%,#0d1e1c 0%,#071312 60%,#020606 100%)}
+body.light{--ac:#0d8467;--ac2:#1abc9c;--grad:linear-gradient(135deg,#10a37f,#1abc9c);
+  background:radial-gradient(circle at 20% 20%,#e2eae7 0%,#cbd9d4 40%,#b7cac4 100%)}
+body.dark .card,body.dark .skin-topbar,body.dark .side,body.dark .top,body.dark .tabbar{
+  backdrop-filter:blur(28px) saturate(200%);-webkit-backdrop-filter:blur(28px) saturate(200%)}
+body.light .card,body.light .skin-topbar,body.light .side,body.light .top,body.light .tabbar{
+  backdrop-filter:blur(28px) saturate(200%);-webkit-backdrop-filter:blur(28px) saturate(200%)}
+body.dark .card,body.dark .skin-topbar{border-color:rgba(255,255,255,.12);border-top-color:rgba(255,255,255,.28);
+  box-shadow:0 36px 88px -18px rgba(0,0,0,.72),0 0 1px 1px rgba(255,255,255,.1) inset}
+body.light .card,body.light .skin-topbar{border-color:rgba(255,255,255,.55);border-top-color:rgba(255,255,255,.85);
+  box-shadow:0 24px 64px -12px rgba(0,0,0,.14),0 0 1px 1px rgba(255,255,255,.45) inset}
+body.dark .tab.on,body.dark .btn.on,body.dark .subtab.on,body.wide .tab.on{
+  background:linear-gradient(135deg,rgba(52,209,182,.18),rgba(26,188,156,.12));
+  border-color:rgba(52,209,182,.35)}
+body.light .tab.on,body.light .btn.on,body.light .subtab.on{
+  background:linear-gradient(135deg,rgba(16,163,127,.18),rgba(26,188,156,.14));
+  color:#0d8467;border-color:rgba(16,163,127,.35)}
+/* Solara 同款圆形图标按钮 */
+.skin-btn{border-radius:99px;box-shadow:0 6px 18px -10px rgba(0,0,0,.5)}
+.skin-btn.wide-btn{border-radius:99px}
 </style>
 </head>
 <body>
+<div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span></div>
 <div class="wrap">
   <aside class="side">
     <div class="lg">
@@ -380,9 +578,14 @@ input[type=range]{flex:1;accent-color:var(--ac)}
       <span class="pill" id="pPool">曲库 —</span>
       <span class="pill" id="pLx">落雪 docker —</span>
     </div>
+    <div class="ui-ctl"><button class="skin-btn" id="skinTheme" type="button" title="切换日间/夜间">☀</button><button class="skin-btn wide-btn" id="skinWide" type="button" title="切换宽屏/窄栏">⤢ 宽屏</button></div>
   </aside>
 
   <main class="main">
+  <header class="skin-topbar">
+    <div class="st-l"><h1 id="skinTitle">曲库</h1><span class="st-pill" id="skinStPill">● 连接中</span></div>
+    <div style="display:flex;gap:8px"><button class="st-btn" id="skinRefresh" type="button">↻ 刷新</button></div>
+  </header>
 
   <!-- ---------- 曲库（v1.7.12：本地/在线 2 个分类入口 → 点进去才是列表，分页无上限） ---------- -->
   <div class="card" id="pgLib">
@@ -467,10 +670,13 @@ input[type=range]{flex:1;accent-color:var(--ac)}
   <!-- ---------- 电台（v1.7.12 从曲库独立：没有分类，点开就是列表） ---------- -->
   <div class="card" id="pgRadio" style="display:none">
     <div class="ttl" style="margin-top:0"><span id="radioTtl">📡 网络电台</span>
-      <span class="hint"><a href="#" id="bRadioRe">刷新</a></span></div>
+      <span class="hint"><a href="#" id="bRadioDl">下载 JSON</a> · <a href="#" id="bRadioUp">上传 JSON</a> · <a href="#" id="bRadioRe">刷新</a></span></div>
+    <input type="file" id="rFile" accept=".json,application/json" style="display:none">
+    <div id="rImportBox"></div>
     <div class="scroll" id="radioList" style="min-height:120px"><div class="note">载入中…</div></div>
     <div id="radioAddBox"></div>
     <div class="note">点一行即播：电台是外部直播流 —— 直播没有进度条是正常的。
+      点 ✎ 可改单个台的名称/地址；上传 JSON 支持覆盖或合并，下载会保留 _说明 / _字段。
       关掉「音源」页的网络电台开关后，小智那边拿不到这块。</div>
   </div>
 
@@ -673,6 +879,7 @@ input[type=range]{flex:1;accent-color:var(--ac)}
   </div>
 </div>
 
+<script src="/hls.min.js"></script>
 <script>
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) {
@@ -1037,17 +1244,26 @@ function libBackToCats() {
 }
 $('bCats').onclick = function (e) { e.preventDefault(); libBackToCats(); };
 
-/* ---------------- v1.7.12 网络电台：独立页，点开就是列表（无分类） ---------------- */
-async function saveRadios(list) {
+/* ---------------- v1.7.12 网络电台：独立页，点开就是列表（无分类） ----------------
+   v1.7.74：加「下载 JSON / 上传 JSON / 单条编辑 ✎」，仍复用 /api/radios 整体覆盖口。 */
+var REDIT = -1;      // 正在行内编辑的行号（-1 = 无）
+var RIMPORT = null;  // 已解析待导入的清单 { list, meta, file }
+
+async function saveRadios(list, meta, mode) {
   try {
+    // 普通增/删/改仍是数组；上传导入走对象形式（带 meta / mode / force）
+    var body = (mode || meta) ? { radios: list, meta: meta || {}, mode: mode || 'replace', force: true } : list;
     var r = await fetch('/api/radios', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(list.map(function (x) { return { name: x.name, url: x.url }; })),
+      body: JSON.stringify(body),
     }).then(function (x) { return x.json(); });
     if (r && r.ok) {
       LIB.radios = (r.radios || []).map(function (x) {
         return { src: 'radio', name: x.name, title: x.name, url: x.url };
       });
+      REDIT = -1;
+      RIMPORT = null;
+      renderImportBox();
       renderRadio();
       msg('已保存 · 共 ' + r.count + ' 个台');
     } else {
@@ -1074,6 +1290,90 @@ function addRadio() {
   saveRadios(list);
 }
 
+/* ---- v1.7.74 单条编辑：点 ✎ 展开行内表单，保存时整体覆盖一次 ---- */
+function editRadio(i) {
+  REDIT = i;
+  renderRadio();
+  setTimeout(function () { var e = $('reName'); if (e) e.focus(); }, 0);
+}
+function cancelRadioEdit() { REDIT = -1; renderRadio(); }
+function saveRadioEdit(i) {
+  var n = $('reName').value.trim(), u = $('reUrl').value.trim();
+  if (!n || !u) { msg('电台名和流地址都要填', 'warn'); return; }
+  if (!/^https?:\/\//i.test(u)) { msg('流地址要以 http:// 或 https:// 开头', 'warn'); return; }
+  var list = LIB.radios.slice();
+  if (!list[i]) { cancelRadioEdit(); return; }
+  list[i] = { src: 'radio', name: n, title: n, url: u };
+  msg('修改「' + n + '」…');
+  saveRadios(list);
+}
+
+/* ---- v1.7.74 下载：拿服务端原始 radios.json（含 _说明/_字段），浏览器直接存文件 ---- */
+async function downloadRadios() {
+  try {
+    var r = await fetch('/api/radios?dl=1');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var blob = await r.blob();
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'radios.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    msg('已下载 radios.json · ' + (blob.size / 1024).toFixed(1) + ' KB');
+  } catch (e) { msg('下载失败：' + e.message, 'err'); }
+}
+
+/* ---- v1.7.74 上传：本地解析 → 展示台数 → 覆盖 / 合并 二选一 ---- */
+function onRadioFile(e) {
+  var f = e.target.files && e.target.files[0];
+  if (!f) return;
+  var fr = new FileReader();
+  fr.onload = function () {
+    try {
+      var j = JSON.parse(fr.result);
+      var arr = Array.isArray(j) ? j : (j.radios || j.list || []);
+      if (!Array.isArray(arr)) throw new Error('找不到 radios 数组');
+      var meta = {};
+      if (j && !Array.isArray(j)) {
+        Object.keys(j).forEach(function (k) { if (k !== 'radios' && k !== 'list') meta[k] = j[k]; });
+      }
+      var list = arr.map(function (r) {
+        return {
+          name: String((r && r.name) || '').trim(),
+          url: String((r && (r.url || r.stream || r.addr || r.src || r.link)) || '').trim(),
+        };
+      }).filter(function (r) { return r.name && /^https?:\/\//i.test(r.url); });
+      if (!list.length) throw new Error('没有合法的电台条目（要 name + http(s) 地址）');
+      RIMPORT = { list: list, meta: meta, file: f.name };
+      renderImportBox();
+      msg('已读取 ' + f.name + ' · ' + list.length + ' 个台，请选择覆盖或合并');
+    } catch (err) {
+      RIMPORT = null; renderImportBox();
+      msg('导入失败：' + err.message, 'err');
+    }
+    e.target.value = '';
+  };
+  fr.onerror = function () { msg('读取文件失败', 'err'); e.target.value = ''; };
+  fr.readAsText(f, 'utf-8');
+}
+
+function renderImportBox() {
+  var b = $('rImportBox');
+  if (!b) return;
+  if (!RIMPORT) { b.innerHTML = ''; return; }
+  b.innerHTML = '<div class="imp">已解析 <b>' + RIMPORT.list.length + '</b> 个台'
+    + '（' + esc(RIMPORT.file) + '）'
+    + (Object.keys(RIMPORT.meta).length ? ' · 含说明字段，将一并保留' : '')
+    + '<div class="btns">'
+    + '<button class="btn sm pri" id="bImpRep">覆盖导入</button>'
+    + '<button class="btn sm" id="bImpMerge">合并追加</button>'
+    + '<button class="btn sm" id="bImpCancel">取消</button></div></div>';
+  $('bImpRep').onclick = function () { msg('覆盖导入 ' + RIMPORT.list.length + ' 个台…'); saveRadios(RIMPORT.list, RIMPORT.meta, 'replace'); };
+  $('bImpMerge').onclick = function () { msg('合并追加 ' + RIMPORT.list.length + ' 个台…'); saveRadios(RIMPORT.list, RIMPORT.meta, 'merge'); };
+  $('bImpCancel').onclick = function () { RIMPORT = null; renderImportBox(); msg('已取消导入'); };
+}
+
 /** 电台页渲染：平铺列表（全部台，一页放下）+ 底部加台表单 */
 function renderRadio() {
   var box = $('radioList');
@@ -1081,17 +1381,26 @@ function renderRadio() {
   var list = LIB.radios;
   $('radioTtl').textContent = '📡 网络电台 · ' + list.length + ' 个台';
   if (!list.length) {
-    box.innerHTML = '<div class="note">还没有电台 —— 在下面填名称 + 直播流地址加一个。</div>';
+    box.innerHTML = '<div class="note">还没有电台 —— 在下面填名称 + 直播流地址加一个，或上传 JSON 清单。</div>';
   } else {
     var out = '';
     for (var i = 0; i < list.length; i++) {
       var t = list[i];
+      if (REDIT === i) {
+        out += '<div class="li redit" data-re="' + i + '">'
+          + '<input type="text" id="reName" value="' + esc(t.name || '') + '" placeholder="电台名">'
+          + '<input type="text" id="reUrl" value="' + esc(t.url || '') + '" placeholder="https://… 流地址">'
+          + '<button class="btn sm pri" data-resave="' + i + '">保存</button>'
+          + '<button class="btn sm" data-recancel="1">取消</button></div>';
+        continue;
+      }
       var host = '';
       try { host = String(t.url || '').replace(/^https?:\/\//i, '').split('/')[0]; } catch (e2) { }
       out += '<div class="li' + (CUR && CUR === t.url ? ' cur' : '') + '" data-rp="' + i + '">'
         + '<div class="n">' + (i + 1) + '</div>'
         + '<div class="tx"><div class="a">' + esc(t.name || t.title || '(未命名)') + '</div>'
         + '<div class="b">' + esc(host) + '</div></div>'
+        + '<div class="edt" data-edit="' + i + '" title="修改这个台">✎</div>'
         + '<div class="del" data-del="' + i + '" title="删掉这个台">✕</div></div>';
     }
     box.innerHTML = out;
@@ -1102,9 +1411,12 @@ function renderRadio() {
   box.onclick = function (e) {
     var el = e.target;
     var g = function (n) { return el.getAttribute ? el.getAttribute(n) : null; };
+    if (g('data-recancel') != null) { cancelRadioEdit(); return; }
+    if (g('data-resave') != null) { saveRadioEdit(+g('data-resave')); return; }
+    if (g('data-edit') != null) { editRadio(+g('data-edit')); return; }
     if (g('data-del') != null) { delRadio(+g('data-del')); return; }
     var row = el.closest ? el.closest('.li') : null;
-    if (!row) return;
+    if (!row || row.getAttribute('data-re') != null) return;   // 编辑行不触发播放
     play(LIB.radios[+row.getAttribute('data-rp')], 'radio');
   };
 }
@@ -1112,6 +1424,9 @@ $('bRadioRe').onclick = function (e) {
   e.preventDefault();
   loadLib(false).then(function () { renderRadio(); });
 };
+$('bRadioDl').onclick = function (e) { e.preventDefault(); downloadRadios(); };
+$('bRadioUp').onclick = function (e) { e.preventDefault(); $('rFile').click(); };
+$('rFile').onchange = onRadioFile;
 
 /* ---------------- v1.7.12.1 曲库缓存管理（曲库第三分类，详情头 + 列表行 + 批量） ---------------- */
 var SC = { page: 1, size: 50, q: '', total: 0, pages: 1, limit: 5000, items: [], sel: {} };
@@ -1559,7 +1874,8 @@ async function retryMissingEp(info, ep, onDone) {
 
 /* ---------------- 播放：三块共用底部播放条 ----------------
    本地 /m/<file> 是直链；在线 /r/<source>/<rid> 由服务端现场取链再转发；
-   电台是外部流地址。三种都是「给 audio 一个 URL」，前端不用再自己取链。 */
+   电台是外部流地址；v1.7.73 起 .m3u8 走 hls.js + 服务端 /hls 同源代理
+   （Chrome/Edge/Firefox 的 <audio> 不放原生 HLS，公网 CDN 又不给 CORS）。 */
 var au = $('au');
 /* v1.2.4（前端）：play() 的代次与「被打断」识别。
    为什么要有：给 audio 赋新的 src 等价于 load()，会把上一次「还没 settle 的 play()」
@@ -1572,6 +1888,48 @@ var au = $('au');
         ③ 同一首还在取链中（服务端现场问落雪 3~12s）不重复发起，免得白跑一趟取链。 */
 var playSeq = 0;
 var playUrl = '';
+var hlsInst = null;
+function isM3u8(u) { return /\.m3u8(?:[?#]|$)/i.test(String(u || '')); }
+
+/** 换歌 / 离开 m3u8 时先销毁旧实例，否则旧 MediaSource 还挂在 <audio> 上。 */
+function stopHls() {
+  if (!hlsInst) return;
+  try { hlsInst.destroy(); } catch (e) { /* ignore */ }
+  hlsInst = null;
+}
+
+/** v1.7.73：hls.js 挂到 <audio>；清单解析成功即 resolve，致命错误 reject。 */
+function playHls(src, seq) {
+  return new Promise(function (resolve, reject) {
+    if (window.Hls && Hls.isSupported()) {
+      var h = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        maxBufferLength: 24,
+        maxMaxBufferLength: 40,
+        backBufferLength: 8
+      });
+      hlsInst = h;
+      var settled = false;
+      function ok() { if (!settled) { settled = true; resolve(); } }
+      function bad(e) { if (!settled) { settled = true; reject(e); } }
+      h.on(Hls.Events.MANIFEST_PARSED, ok);
+      h.on(Hls.Events.ERROR, function (ev, data) {
+        if (!data || !data.fatal) return;
+        if (seq !== playSeq) { bad(new Error('interrupted by a new load request')); return; }
+        bad(new Error('m3u8 ' + (data.details || data.type || '加载失败')));
+      });
+      h.loadSource(src);
+      h.attachMedia(au);
+    } else if (au.canPlayType('application/vnd.apple.mpegurl')) {
+      au.src = src;   // Safari 原生 HLS，也走同源代理绕开 CORS
+      resolve();
+    } else {
+      reject(new Error('这个浏览器不支持 HLS 直播，请用 Chrome/Edge 或 Safari'));
+    }
+  });
+}
+
 async function play(t, kind) {
   if (!t) return;
   /* 兜底：老版本服务端的搜索结果不带 url（只有 source/rid）。
@@ -1584,6 +1942,7 @@ async function play(t, kind) {
   if (!t.url) return;
   if (playUrl === t.url) return;   // 同一首还在取链/缓冲，别重复发起（换歌不受影响）
   var seq = ++playSeq;
+  stopHls();
   playUrl = t.url;
   CUR = t.url;
   render();
@@ -1591,9 +1950,14 @@ async function play(t, kind) {
   $('npB').textContent = kind === 'radio'
     ? String(t.url || '')
     : ([t.artist, t.album].filter(Boolean).join(' · ') || '准备播放…');
-  msg(kind === 'radio' ? '连接电台流…' : (kind === 'online' ? '在线取链 + 缓冲…' : '缓冲中…'));
+  msg(isM3u8(t.url) ? '连接 HLS 直播流…'
+    : (kind === 'radio' ? '连接电台流…' : (kind === 'online' ? '在线取链 + 缓冲…' : '缓冲中…')));
   try {
-    au.src = t.url;
+    if (isM3u8(t.url)) {
+      await playHls('/hls?u=' + encodeURIComponent(t.url), seq);
+    } else {
+      au.src = t.url;
+    }
     au.volume = (+$('vol').value || 80) / 100;
     await au.play();
     if (seq !== playSeq) return;    // 已被后面的点歌接管，别改 UI
@@ -2173,8 +2537,10 @@ barW.addEventListener('pointercancel', function () { barDrag = false; });
 au.onerror = function () {
   var e = au.error;
   var why = e ? ({ 1: '加载被中止', 2: '网络错误', 3: '解码失败（可能不是音频）', 4: '格式不支持/链接失效' })[e.code] : '未知';
-  msg('播放失败：' + why + (CUR.indexOf('/r/') >= 0
-    ? ' —— 在线歌多半是取链失败，去「音源」页看落雪 docker 状态' : ''), 'err');
+  msg('播放失败：' + why + (isM3u8(CUR)
+    ? ' —— HLS 直播流加载失败，检查电台地址或 NAS 到上游的网络'
+    : (CUR.indexOf('/r/') >= 0
+      ? ' —— 在线歌多半是取链失败，去「音源」页看落雪 docker 状态' : '')), 'err');
 };
 $('vol').oninput = function () { au.volume = (+$('vol').value || 0) / 100; };
 /* ---------- v1.6.0 播放记录 ---------- */
@@ -3326,6 +3692,74 @@ function loadScMeta() {
 
 loadStat();
 loadLib(false);
+/* ===== 皮肤层：日/夜 + 宽屏（自动 + 手动开关，选择记 localStorage） ===== */
+(function () {
+  var TK = 'r1_skin_theme', WK = 'r1_skin_wide';
+  function get(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function applyTheme(dark) {
+    document.body.classList.toggle('light', !dark);
+    document.body.classList.toggle('dark', dark);
+    put(TK, dark ? 'dark' : 'light');
+    var b = document.getElementById('skinTheme');
+    if (b) { b.textContent = dark ? '☀' : '☾'; b.title = dark ? '切到日间模式' : '切到夜间模式'; }
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', dark ? '#0a0e16' : '#e9f5f2');
+  }
+  function applyWide() {
+    var p = get(WK, 'auto');
+    var w = (p === 'on') || (p === 'auto' && window.innerWidth >= 900);
+    if (document.body.classList.contains('embed')) w = false;
+    document.body.classList.toggle('wide', w);
+    var b = document.getElementById('skinWide');
+    if (b) {
+      b.textContent = w ? '⤡ 窄栏' : '⤢ 宽屏';
+      b.title = w ? '当前宽屏（点一下切窄栏）' : '当前窄栏（点一下切宽屏）';
+    }
+  }
+  var bt = document.getElementById('skinTheme'), bw = document.getElementById('skinWide');
+  if (bt) bt.onclick = function () { applyTheme(document.body.classList.contains('light')); };
+  if (bw) bw.onclick = function () {
+    var p = get(WK, 'auto'), w = document.body.classList.contains('wide');
+    /* 自动 → 手动强制；手动 → 回自动。宽屏时强制窄，窄栏时强制宽。 */
+    if (w) put(WK, p === 'auto' ? 'off' : 'auto');
+    else put(WK, p === 'auto' ? 'on' : 'auto');
+    applyWide();
+  };
+  window.addEventListener('resize', function () { if (get(WK, 'auto') === 'auto') applyWide(); });
+  /* ===== device / player 双版本号 ===== */
+  function showDevVer(txt, tip) {
+    var el = document.getElementById('skinDevVer');
+    if (el) { el.textContent = txt; if (tip) el.title = tip; }
+  }
+  function refreshDevVer() {}   /* 8100 不需要显示 device / player 版本号 */
+  var forceLight = /[?&]theme=light/.test(location.search);   /* 可用 ?theme=light 直开日间 */
+  applyTheme(!forceLight && get(TK, 'dark') !== 'light');
+  applyWide();
+  refreshDevVer();
+  setInterval(refreshDevVer, 15000);
+})();
+/* ===== 顶栏：标题跟着主导航走、状态点跟着 #dot 走（参考 IPTV Studio topbar） ===== */
+(function () {
+  var T = { lib:'曲库', radio:'电台', shelf:'我的节目', src:'音源', hist:'播放记录', groups:'设备分组' };
+  var t = document.getElementById('skinTitle');
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (e) {
+    e.addEventListener('click', function () {
+      var k = e.getAttribute('data-t'); if (t) t.textContent = T[k] || k;
+    });
+  });
+  var rf = document.getElementById('skinRefresh');
+  if (rf) rf.onclick = function () { location.reload(); };
+  var p = document.getElementById('skinStPill');
+  function tick() {
+    var d = document.getElementById('dot');
+    if (p && d) p.textContent = d.className.indexOf('on') >= 0 ? '● 在线' : '● 离线';
+  }
+  tick(); setInterval(tick, 5000);
+  /* 便于直达/验证：?tab=shelf 等价于点一下对应主导航 */
+  var qt = /[?&]tab=([a-z]+)/.exec(location.search);
+  if (qt) { var et = document.querySelector('.tab[data-t="' + qt[1] + '"]'); if (et) et.click(); }
+})();
 </script>
 </body>
 </html>

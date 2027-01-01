@@ -1,7 +1,70 @@
 # MyXiaoZhi_MediaServer
 
-> **v1.7.71**（2026-12-13）· 一个容器、一个端口 **8100**，给 R1 音箱 + AlphaPi（小智）供曲：
+> **v1.7.76**（2026-12-28）· 一个容器、一个端口 **8100**，给 R1 音箱 + AlphaPi（小智）供曲：
 > 本地音乐 + 在线音乐 + 网络电台 + 本地有声书 + 播放记录 / 有声书续播 + 多设备分组共享进度 + 按设备降档转码。
+>
+> **v1.7.76 改的是什么**（用户「参考 IPTV Studio 的 web 给 r1 web 端做美化，支持宽屏 + 日/夜切换；让 r1 web 端显示 device / player 版本号」）：
+> ① 纯前端皮肤层（`web/index.html`，服务端逻辑一字未改）：参考 IPTV Studio 的 Solara 风格，
+>   加极光流体背景（`.aurora` + 4 个 `.blob`）、玻璃拟态卡片与统一 CSS 变量；
+>   **日间模式**用 `body.light` 覆盖变量 + 逐条盖掉硬编码深色底，夜间沿用原深色，
+>   主题选择记 `localStorage['r1_skin_theme']`，顶栏 ☀/☾ 一键切换。
+> ② **宽屏模式**：原 `@media (min-width:900px)` 的左导航 + 三分区播放条规则整体改成
+>   `body.wide` 驱动（JS 判定），默认 ≥900px 自动进宽屏，上限从 1240px 放宽到 **1500px**；
+>   按钮「⤢ 宽屏 / ⤡ 窄栏」可强制开/关并回自动，选择记 `localStorage['r1_skin_wide']`。
+> ③ **device / player 双版本号**：用户定稿「8100 不需要显示版本」，故徽标只落在 8080 控制台，
+>   直接读本页 `/api/status` 的 `S.devVer`(device) 与 `S.ver`(player)，顶栏状态行与页脚同步显示。
+> ④ **日间边缘裁剪修复**（用户截图反馈）：亮色下关掉 `.aurora` 极光 blob 与 `body::before/::after`
+>   光斑（blur 圆在窄视口会切出硬色带），只留柔和渐变；另给 8100 加 `@media(max-width:900px)`
+>   保护——即使手动强制宽屏也退回手机单列，导航改可横滑胶囊条，杜绝横向溢出。
+> ⑤ **对照参考版再对齐**：宽屏 = 左侧玻璃导航卡（品牌/竖导航/底部状态与按钮）+ 顶栏
+>   （标题随主导航走、状态点、↻ 刷新）+ 内容区；亮色玻璃变量改青绿渐变 + 白高光边。
+>   窄屏**圆角统一**（用户「不要有点圆有的直」）：吸顶侧栏/顶栏、底部播放条、导航条一律
+>   圆角玻璃卡，不再有直角吸顶条。配套 8080 控制台 pl-1.6.185，同套观感。
+> ⑥ **再参考 `F:/GitHub/Solara`**（用户「8080 播放器页面再参考下这个项目 / 宽屏样式也要参考」）：
+>   主色换 Solara 青绿色板（`#10a37f`/`#34d1b6`）、玻璃材质 `blur(28px) saturate(200%)` +
+>   白高光描边、主题按钮圆形；8080 宽屏改「一个居中大玻璃舞台（28px 圆角）+ 顶部横栏 +
+>   三列内容」（同 `css/layout/stage.css`），播放页封面放大到 132px。
+> ⑦ **日间封面配色**：8100 书架封面深蓝紫 → 青绿浅色渐变（含光斑/角标/操作胶囊），与玻璃卡同调；
+>   版本号收敛——8080 只在 `#skinDevVer` 徽标显示一次（状态行与页脚不再重复）。
+>   另加 `?theme=light` 直开日间、`?tab=<页面>` 直达主导航（便于验证/分享）。配套 pl-1.6.187 定稿。
+>
+> **v1.7.75 改的是什么**（用户「设了转码还是直链，广播和歌都这样」）：
+> ① 根因：`/r/<source>/<rid>` 在线取链只做 `pipeAudio` / 302，**aacache 的降档判定只挂在 `/m/` 上**，
+>   所以「音频转码」白名单勾了设备也管不到在线歌；落雪给的又可能是无损 FLAC
+>   （实测 26MB / `audio/x-flac`，取链格式不稳定，有时回落 128k MP3），于是无损流原样直发。
+> ② `/r/` 真播请求（`HEAD` 探活与不带 `live=1` 的预取 GET 保持原路）现在也走
+>   `aac.profile(knownDevId(req))` + `aac.judge()`；缓存键用稳定的 `online/<src>/<rid>`
+>   （直链带签名、每次 `resolveUrl` 都不同，不能拿 URL 当键），ffprobe 与 ffmpeg 直接吃 CDN 直链。
+> ③ `aac.serve()` 新增 `o.fallback`：在线源 `abs` 是 URL，转码起不来时不再拿
+>   `sendLocalFile` 去读 URL（会挂起），改由调用方退回 `pipeAudio`，在线播放绝不因转码失败哑火。
+> ④ 仍是**按需降档**：无损 / 超采样率 / 超位深 / 非常规编码才转 MP3 128k；
+>   源本来就是 128k MP3 时直发才是对的（不重复转码），命中缓存后同 rid 秒开。
+>
+> **v1.7.74 改的是什么**（用户「让服务端 web 支持上传下载 json 电台和修改单条电台」）：
+> ① Web 电台页加「**下载 JSON**」：走新增的 `GET /api/radios?dl=1`，返回 `files/radios.json`
+>   **原始内容**（`Content-Disposition: attachment`），`_说明` / `_字段` 注释字段完整保留，浏览器直接存文件。
+> ② 「**上传 JSON**」：前端 FileReader 本地解析，认数组 / `{radios:[]}` / `{list:[]}`，兼容
+>   `stream` / `addr` / `src` / `link` 字段名；解析后显示台数，给出**覆盖导入 / 合并追加 / 取消**三选一，
+>   合并按 url 去重（`mode=merge`）。
+> ③ **单条编辑**：每行加 ✎，点开行内表单改名 / 改地址，保存仍走一次 `/api/radios` 整体覆盖；
+>   编辑行不会误触发播放。
+> ④ 顺手堵两个隐患：`POST /api/radios` 以前只认数组 / `{list:[]}`，把下载来的完整 JSON
+>   原样传回会被当成**空数组直接清空清单** —— 现认 `{radios:[...]}`，空清单默认拒绝
+>   （确实要清空需带 `force`）；旧 `local.saveRadios()` 只写 `{name,url}` 数组，
+>   Web 保存一次就丢注释字段 —— 现 `saveRadios(list, meta)` 写回完整对象，并新增
+>   `radiosRaw()` / `radiosMeta()` 供下载口读取。
+>
+> **v1.7.73 改的是什么**（用户「服务端的 web 试播还不支持 m3u8 也加上支持吧」）：
+> ① 新增 `hlsproxy.js` + `hls.min.js`（hls.js 1.5.20，本地静态托管，不依赖 CDN）：
+>   `GET /hls?u=<enc>` 现拉清单、补全相对 / 协议相对 URI、把分片行与 master 子清单行
+>   以及 `#EXT-X-MAP` / `#EXT-X-KEY` / `#EXT-X-MEDIA` 的 `URI="…"` 全部改写成同源 `/hls?u=…`；
+>   分片原样流式透传（保留上游 Content-Type），由 hls.js 自己的 TSDemuxer / AACDemuxer
+>   解标准 TS 或裸 ADTS AAC。只代理 http(s)，清单限 2MB、上游超时 12s。
+> ② Web `play()` 检测到 `.m3u8` 就挂 hls.js 到 `<audio>`（清单解析成功才 resolve，
+>   致命错误 reject），普通音频 / 在线取链路径一字未改。
+> ③ 服务端**不做** ADTS→TS 重封装（那是设备端 `/r/hlsts` 的事）；四类源实测通过：
+>   蜻蜓 FM 裸 AAC、央广 / 齐鲁 master→子清单、中国之声相对 TS 分片，
+>   headless Edge 真实试播 `MANIFEST_PARSED` + 多片 `FRAG_LOADED`、无 ERROR。
 >
 > **v1.7.71 改的是什么**（承接 70，用户「设备端也改」—— 让 R1 也不再整表载入几万首本地曲目）：
 > ① `GET /index.json?light=1` —— 设备专用的**轻量曲库**：只回「在线随机池 + 电台 + 真实 `localCount`」，
@@ -428,6 +491,10 @@ Web UI 改成落雪音乐风格的**移动端 / 桌面端自适应**（≥860px 
 
 | 版本 | 要点 |
 |---|---|
+| **v1.7.76** | **Web 皮肤层：极光玻璃 + 日/夜切换 + 宽屏模式 + device/player 双版本号**（用户「参考 IPTV Studio 的 web 给 r1 web 端做美化」）。纯前端改动，`server.js` 仅 `MS_VER` 升号。原 `@media(min-width:900px)` 宽屏规则改由 `body.wide` 驱动（≥900px 自动 + ⤢/⤡ 手动强制，`r1_skin_wide` 记忆），上限 1240→1500px；`body.light` 亮色变量与硬编码深色底覆盖，☀/☾ 切换记 `r1_skin_theme`；新增 `.aurora/.blob` 极光背景、`.skin-btn`、`.skin-ver` 双版本徽标（**8100 不显示版本**，仅 8080 读本页 `S.devVer`/`S.ver` 显示于顶栏与页脚）；亮色关极光光斑 + 窄视口宽屏防溢出/导航横滑，修边缘裁剪；对照参考版补齐宽屏玻璃侧栏与顶栏、窄屏圆角统一。配套 8080 控制台 pl-1.6.183~187，同套观感 |
+| **v1.7.75** | **在线取链接入降档转码白名单**（用户「设了转码还是直链」）。根因：`/r/` 只 `pipeAudio`/302，aacache 判定只在 `/m/`，白名单管不到在线歌；落雪取链可能是无损 FLAC（26MB `audio/x-flac`，格式不稳定）。现 `/r/` 真播请求也走 `aac.judge`，缓存键 `online/<src>/<rid>`（直链带签名不能用 URL 当键），ffprobe/ffmpeg 直接吃 URL；`aac.serve` 加 `o.fallback` 让转码失败退回 `pipeAudio`。HEAD 探活与预取 GET 保持原路，仍是按需降档、非强制全转 |
+| **v1.7.74** | **Web 电台清单上传 / 下载 / 单条编辑**（用户「让服务端 web 支持上传下载 json 电台和修改单条电台」）。新增 `GET /api/radios?dl=1` 下载原始 `radios.json`（含 `_说明`/`_字段`）；Web 电台页加「下载 JSON / 上传 JSON / ✎ 单条编辑」，上传前端解析数组 / `{radios:[]}` / `{list:[]}`（兼容 `stream`/`addr`/`src`/`link`），选覆盖导入或合并追加（按 url 去重）。`POST /api/radios` 现认 `{radios:[...]}` 完整格式、支持 `mode=merge` / `meta` 回写，空清单需 `force` 才允许覆盖（防止把下载来的 JSON 原样传回被当成空数组清空）；`local.saveRadios(list, meta)` 写回完整对象并新增 `radiosRaw()`/`radiosMeta()` |
+| **v1.7.73** | **Web 试播支持 m3u8**（用户「服务端的 web 试播还不支持 m3u8 也加上支持吧」）。新增 `hlsproxy.js` + 本地 `hls.min.js`（hls.js 1.5.20）：`/hls?u=<enc>` 现拉清单、补全相对/协议相对 URI，把分片行、master 子清单行与 `URI="…"` 属性全改写为同源代理，分片原样流式透传由 hls.js demux；Web `play()` 对 `.m3u8` 挂 hls.js 到 `<audio>`，普通音频路径不变。服务端不做 ADTS→TS（那是设备端 `/r/hlsts` 的事）；蜻蜓裸 AAC / 央广·齐鲁 master / 中国之声相对 TS 四类实测 + headless Edge 真实试播通过 |
 | **v1.7.71** | **设备端也按需**（承接 70，用户「设备端也改」）。`/index.json?light=1` 只回在线池+电台+真实 `localCount`，不吐几万首本地曲目（不带参数老行为不变）；`/api/lib/local?random=1&size=N` 服务端等概率随机抽 N 条供设备本地随机播放。配套设备 1.3.371：light 模式点歌/随机现拉，收藏/按歌手等维持原逻辑 |
 | **v1.7.70** | **本地内容改服务端按需分页**（用户「几万首歌几百本有声书整表 JSON 载入失败，能否像在线按需拉取」）。新增 `/api/lib/local?q=&page=&size=` 服务端过滤+分页只回当前页；`/api/lib?light=1` 首屏不吐整份 local 只给 counts；`/api/abl/books?page=&size=` 显式分页 + 本地节目搜索框/分页条；前端骨架行 + LOCP 页缓存翻回 0 请求。**设备 /index.json 与 ?q= 全量不变** |
 | **v1.7.69** | **「补」角标只看专辑号**（用户「精确搜索的结果如果专辑号一样就正常显示，不一样的才显示一个补」）。原来救援行 `rescued:true` 写死，同专辑补回的集也标「补」。现在 ① `rescueEp` 按 `albumId` 判定：同专辑 / 跨专辑才标；② 展示字段 `rescued` 与身份标记 `resc` 拆开（毒记档清理、防降级补全改用 `resc` 认行）；③ `asFull()` 出口按 albumId 重算角标，v1.7.68 及以前写死的老缓存读出来自愈，不用清库；④ `epSeq` 顺序集号校准同样只在跨专辑时标；⑤ Web 原地补行跟服务端判定走，同专辑救回提示不再提「精确词搜到」 |

@@ -364,14 +364,35 @@ function reindex() {
  * @param {Array<{name:string,url:string}>} list
  * @returns {{ok:boolean,count:number,err?:string}}
  */
-function saveRadios(list) {
+/** 电台清单的原始 JSON 文本（v1.7.74 下载用，保留 _说明 / _字段 等注释字段） */
+function radiosRaw() {
+  try { return fs.readFileSync(RADIOS_FILE, 'utf8'); } catch { return ''; }
+}
+
+/** 电台清单里除 radios 外的顶层字段（_说明 / _字段 等），保存时原样带回 */
+function radiosMeta() {
+  try {
+    const j = JSON.parse(fs.readFileSync(RADIOS_FILE, 'utf8'));
+    if (!j || Array.isArray(j)) return {};
+    const m = {};
+    Object.keys(j).forEach(k => { if (k !== 'radios') m[k] = j[k]; });
+    return m;
+  } catch { return {}; }
+}
+
+function saveRadios(list, meta) {
   const urlOf = r => String((r && (r.url || r.stream || r.addr || r.src || r.link)) || '').trim();
   const arr = (Array.isArray(list) ? list : [])
     .map(r => ({ name: String((r && r.name) || '').trim(), url: urlOf(r) }))
     .filter(r => r.name && /^https?:\/\//i.test(r.url));
   try {
     fs.mkdirSync(path.dirname(RADIOS_FILE), { recursive: true });
-    fs.writeFileSync(RADIOS_FILE, JSON.stringify(arr, null, 2), 'utf8');
+    // ★ v1.7.74：写回完整对象而不是光秃秃的数组 —— 以前从 Web 保存一次
+    //   就会把 _说明 / _字段 这些注释字段丢掉，下载再传回来的格式对不上。
+    //   meta 可由上传方显式给出（导入外部清单时保留它的说明），否则沿用现有。
+    const m = (meta && typeof meta === 'object' && !Array.isArray(meta)) ? meta : radiosMeta();
+    const out = Object.assign({}, m, { radios: arr });
+    fs.writeFileSync(RADIOS_FILE, JSON.stringify(out, null, 2), 'utf8');
     // 只换 radios，别把已扫好的本地列表缓存清掉（否则加个台要重扫几千个文件）
     CACHED = { ts: CACHED.ts, list: CACHED.list, radios: arr };
     return { ok: true, count: arr.length };
@@ -430,6 +451,6 @@ function diag() {
 }
 
 module.exports = {
-  list, count, listSize: count, radios, saveRadios, reindex, absOf, mimeOf, diag, DIR, RADIOS_FILE, hasTags: !!mm,
+  list, count, listSize: count, radios, radiosRaw, radiosMeta, saveRadios, reindex, absOf, mimeOf, diag, DIR, RADIOS_FILE, hasTags: !!mm,
   fixMojibake, looksBroken, gbkSupported,
 };

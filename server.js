@@ -376,7 +376,7 @@ const PORT = pIdx > -1 ? parseInt(argv[pIdx + 1], 10) : 8099;
 //   · srcFromUrl 书名兜底从「双向包含」收紧为**全等**（歌名包含书名的误判源头）。
 //   · /v1/pos：kind=song 时把误标的 online_program / local_program 纠正成对应的
 //     *_music —— kind 是设备解析歌单时的语义真值，行标签跟着 kind 走。
-const MS_VER = '1.7.71';
+const MS_VER = '1.7.76';
 
 // 1.7.39（2026-11-18）：**修「播放记录在几集之间来回跳」**
 //   现象：R1 在听「遮天 第4集」，播放记录却每 14 秒来回刷「第1集」和「第4集」两条，
@@ -494,6 +494,7 @@ const scriptFile = argv.find((a, i) => !a.startsWith('--') && !(argv[i - 1] === 
 const pool = require('./pool');
 const lxrelay = require('./lxrelay');
 const radioproxy = require('./radioproxy');
+const hlsproxy = require('./hlsproxy');   // ★ v1.7.73：Web 试播 m3u8 同源代理
 const local = require('./local');
 const ablocal = require('./ablocal');   // ★ v1.2.0：NAS 本地有声书库（书名/合集/集，扫挂载目录）
 const abcache = require('./abookcache'); // ★ v1.6.9：在线书目永久缓存（多设备共享，无 TTL）
@@ -4205,6 +4206,22 @@ const server = http.createServer(async (req, res) => {
       return res.end(b);
     }
 
+    /* ★ v1.7.73：Web 试播 m3u8 —— 本地 hls.js + 同源清单/分片代理。
+       浏览器（Chrome/Edge/Firefox）不能原生放 HLS，且公网电台 CDN 不给 CORS 头；
+       hls.js 走 /hls?u=<enc> 由 NAS 现拉并改写清单 URI，分片原样流式透传。 */
+    if (p === '/hls.min.js') {
+      const b = fs.readFileSync(path.join(WEB, 'hls.min.js'));
+      res.writeHead(200, {
+        'Content-Type': 'text/javascript; charset=utf-8',
+        'Content-Length': b.length,
+        'Cache-Control': 'public, max-age=86400',
+      });
+      return res.end(b);
+    }
+    if (p === '/hls') {
+      return hlsproxy.serve(req, res, u.searchParams.get('u') || '');
+    }
+
     if (p === '/api/sources') return send(res, { list: S.meta() });
 
     // 多源搜索：source 可为单个源 id、逗号分隔列表、或 all
@@ -5339,6 +5356,30 @@ const server = http.createServer(async (req, res) => {
         if (!probe7) commit7();
         return serveAudio(req, res, r.url, 'url');
       }
+      /* ★ v1.7.75：在线取链也要过「降档转码白名单」。
+         /r/ 以前只负责取链 + pipeAudio/302，aacache 判定只挂在 /m/ 上 ⇒ 白名单
+         勾了设备也管不到在线歌：落雪给的是无损 FLAC（实测 26MB / audio/x-flac），
+         照样原样直发，用户看到的就是「设了转码还是直链」。
+         · rel 用 src/rid 做稳定缓存键 —— 直链带签名、每次 resolveUrl 都不同，
+           拿 URL 当键缓存永远命不中；
+         · judge 的 ffprobe 与 serve 的 ffmpeg 都直接吃 URL（已实测 CDN 直链可探）；
+         · 只拦「真播」：HEAD 探活与不带 live=1 的预取 GET 保持原路，别为几 KB 起 ffmpeg；
+         · 转不起来由 fallback 退回 pipeAudio，绝不让在线播放因为转码失败而哑火。 */
+      if (!probe7 && isLiveCommit(req)) {
+        const profR = aac.profile(knownDevId(req));
+        if (profR.on) {
+          const relR = 'online/' + src + '/' + rid;
+          const jR = await aac.judge(r.url, relR, profR);
+          if (jR.need) {
+            const fr = await aac.serve(req, res, {
+              abs: r.url, rel: relR, prof: profR, ct: 'audio/mpeg',
+              tag: relR, onCommit: commit7,
+              fallback: () => pipeAudio(res, req, r.url, commit7, PIPE_OPTS),
+            });
+            return;   // 'fail' 时 fallback 已接管响应，其余情况 serve 已发完
+          }
+        }
+      }
       if (fs.existsSync(path.join(__dirname, 'files', 'stream_redirect'))) {
         if (!probe7) commit7();
         res.writeHead(302, { Location: r.url, 'Cache-Control': 'no-cache' });
@@ -6301,17 +6342,47 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ★ /api/radios：网络电台清单的读 / 写（Web 上自己加台、删台）。
-    //   GET 返回当前清单；POST 用传来的数组**整体覆盖** files/radios.json。
+    //   GET 返回当前清单；GET ?dl=1 下载**原始 radios.json**（含 _说明/_字段）。
+    //   POST 用传来的数组**整体覆盖** files/radios.json。
     //   （整体覆盖而不是逐条增删，是为了让前端「拖动排序 / 批量删」也能一次搞定。）
     //   ★ 这里必须是**原始 URL**（见 radioUrl 的注释）：返回值会被前端原样 POST 回来。
+    //   ★ v1.7.74：POST 也认 {radios:[...]} 完整格式（以前只认数组/{list}，
+    //     用户把下载下来的 JSON 原样传回来会被当成空数组，直接把清单清空！）；
+    //     支持 mode=merge 合并追加、meta 回写注释字段、空清单需 force 才允许覆盖。
     if (p === '/api/radios') {
       if (req.method === 'POST') {
         const b = await readBody(req).then(JSON.parse).catch(() => ({}));
-        const list = Array.isArray(b) ? b : (b.list || []);
-        const r = local.saveRadios(list);
+        const list = Array.isArray(b) ? b : (b.radios || b.list || []);
+        if (!Array.isArray(list)) return send(res, { ok: false, err: '清单格式不对（要数组或 {radios:[...]}）' });
+        if (!list.length && !b.force) {
+          return send(res, { ok: false, err: '清单是空的，已拒绝覆盖（确实要清空请带 force）' });
+        }
+        let arr = list;
+        if (b.mode === 'merge') {
+          arr = (local.radios() || []).slice();
+          const seen = {};
+          arr.forEach(r => { seen[String(r.url || '')] = 1; });
+          list.forEach(r => {
+            const u = String((r && (r.url || r.stream || r.addr || r.src || r.link)) || '').trim();
+            if (u && !seen[u]) { arr.push(r); seen[u] = 1; }
+          });
+        }
+        const r = local.saveRadios(arr, b.meta);
         return send(res, r.ok
           ? { ok: true, count: r.count, radios: local.radios() }
           : { ok: false, err: r.err || '写入失败' });
+      }
+      if (u.searchParams.get('dl') === '1') {
+        const txt = local.radiosRaw()
+          || JSON.stringify(Object.assign({}, local.radiosMeta(), { radios: local.radios() }), null, 2);
+        const body = Buffer.from(txt, 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="radios.json"',
+          'Content-Length': body.length,
+          'Cache-Control': 'no-store',
+        });
+        return res.end(body);
       }
       return send(res, { radios: local.radios() });
     }
